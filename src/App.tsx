@@ -33,6 +33,7 @@ import {
   Tags,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Toaster } from "sonner";
 
 export default function App() {
   const [isDark, setIsDark] = useState(
@@ -59,142 +60,151 @@ export default function App() {
   };
 
   return (
-    <QuickAddDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-      <SidebarProvider>
-        <Sidebar>
-          <SidebarHeader className="px-4 py-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                <Link2 className="h-4 w-4" aria-hidden="true" />
+    <>
+      <Toaster
+        theme={isDark ? "dark" : "light"}
+        position="bottom-right"
+        toastOptions={{
+          className: "!border-border !bg-popover !text-popover-foreground",
+        }}
+      />
+      <QuickAddDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <SidebarProvider>
+          <Sidebar>
+            <SidebarHeader className="px-4 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-sm font-semibold leading-tight tracking-tight">
+                    Caiz-links
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Your link library
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col">
-                <span className="text-sm font-semibold leading-tight tracking-tight">
-                  Caiz-links
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Your link library
-                </span>
-              </div>
-            </div>
-          </SidebarHeader>
+            </SidebarHeader>
 
-          <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupContent className="px-2">
-                <Button
-                  className="w-full justify-start gap-2"
-                  size="sm"
-                  aria-label="Add a new link"
-                  onClick={() => setIsDialogOpen(true)}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Quick Add Link
-                  <Badge
-                    variant="secondary"
-                    className="ml-auto text-[10px] font-normal"
+            <SidebarContent>
+              <SidebarGroup>
+                <SidebarGroupContent className="px-2">
+                  <Button
+                    className="w-full justify-start gap-2"
+                    size="sm"
+                    aria-label="Add a new link"
+                    onClick={() => setIsDialogOpen(true)}
                   >
-                    {quickAddShortcutLabel}
-                  </Badge>
-                </Button>
-              </SidebarGroupContent>
-            </SidebarGroup>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Quick Add Link
+                    <Badge
+                      variant="secondary"
+                      className="ml-auto text-[10px] font-normal"
+                    >
+                      {quickAddShortcutLabel}
+                    </Badge>
+                  </Button>
+                </SidebarGroupContent>
+              </SidebarGroup>
 
-            <SidebarGroup>
-              <SidebarGroupLabel>Library</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {[
-                    { icon: Inbox, label: "Inbox", count: 3 },
-                    { icon: FolderOpen, label: "Folders", count: 0 },
-                    { icon: Tags, label: "Tags", count: 0 },
-                    { icon: Bookmark, label: "Saved", count: 0 },
-                  ].map((item) => (
-                    <SidebarMenuItem key={item.label}>
-                      <SidebarMenuButton tooltip={item.label} aria-label={item.label}>
-                        <item.icon className="h-4 w-4" aria-hidden="true" />
-                        <span>{item.label}</span>
-                        {item.count > 0 && (
-                          <Badge
-                            variant="secondary"
-                            className="ml-auto text-[10px] font-normal"
-                          >
-                            {item.count}
-                          </Badge>
-                        )}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </SidebarContent>
+              <SidebarGroup>
+                <SidebarGroupLabel>Library</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {[
+                      { icon: Inbox, label: "Inbox", count: 3 },
+                      { icon: FolderOpen, label: "Folders", count: 0 },
+                      { icon: Tags, label: "Tags", count: 0 },
+                      { icon: Bookmark, label: "Saved", count: 0 },
+                    ].map((item) => (
+                      <SidebarMenuItem key={item.label}>
+                        <SidebarMenuButton tooltip={item.label} aria-label={item.label}>
+                          <item.icon className="h-4 w-4" aria-hidden="true" />
+                          <span>{item.label}</span>
+                          {item.count > 0 && (
+                            <Badge
+                              variant="secondary"
+                              className="ml-auto text-[10px] font-normal"
+                            >
+                              {item.count}
+                            </Badge>
+                          )}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </SidebarContent>
 
-          <SidebarFooter className="px-2 pb-3">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={toggleTheme}
-                  aria-label="Toggle dark mode"
-                  tooltip={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                >
-                  {isDark ? (
-                    <Sun className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Moon className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span>{isDark ? "Light mode" : "Dark mode"}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton aria-label="Open settings" tooltip="Settings">
-                  <Settings className="h-4 w-4" aria-hidden="true" />
-                  <span>Settings</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarFooter>
-        </Sidebar>
+            <SidebarFooter className="px-2 pb-3">
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={toggleTheme}
+                    aria-label="Toggle dark mode"
+                    tooltip={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                  >
+                    {isDark ? (
+                      <Sun className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Moon className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>{isDark ? "Light mode" : "Dark mode"}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton aria-label="Open settings" tooltip="Settings">
+                    <Settings className="h-4 w-4" aria-hidden="true" />
+                    <span>Settings</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarFooter>
+          </Sidebar>
 
-        <SidebarInset>
-          <header className="flex h-14 items-center gap-3 border-b px-4">
-            <SidebarTrigger aria-label="Toggle sidebar" />
-            <Separator orientation="vertical" className="h-5" />
-            <div className="relative flex-1 max-w-sm">
-              <Search
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                placeholder="Search links, tags, folders…"
-                aria-label="Search links"
-                className="h-9 w-full rounded-md border border-input bg-transparent pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          </header>
+          <SidebarInset>
+            <header className="flex h-14 items-center gap-3 border-b px-4">
+              <SidebarTrigger aria-label="Toggle sidebar" />
+              <Separator orientation="vertical" className="h-5" />
+              <div className="relative flex-1 max-w-sm">
+                <Search
+                  className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  placeholder="Search links, tags, folders…"
+                  aria-label="Search links"
+                  className="h-9 w-full rounded-md border border-input bg-transparent pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            </header>
 
-          <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
-              <Sparkles className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <div className="text-center space-y-1.5">
-              <h1 className="text-lg font-semibold tracking-tight">
-                Your library is empty
-              </h1>
-              <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
-                Paste any URL and Caiz-links will fetch its title, description,
-                and icon automatically.
-              </p>
-            </div>
-            <DialogTrigger asChild>
+            <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+                <Sparkles className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+              </div>
+              <div className="text-center space-y-1.5">
+                <h1 className="text-lg font-semibold tracking-tight">
+                  Your library is empty
+                </h1>
+                <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
+                  Paste any URL and Caiz-links will fetch its title, description,
+                  and icon automatically.
+                </p>
+              </div>
+          <DialogTrigger asChild>
             <Button className="gap-2" aria-label="Add your first link">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add your first link
-              </Button>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add your first link
+            </Button>
           </DialogTrigger>
-          </main>
-        </SidebarInset>
-      </SidebarProvider>
-    </QuickAddDialog>
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+      </QuickAddDialog>
+    </>
   );
 }

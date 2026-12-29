@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { Link2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { saveLinkToDb } from "@/lib/db";
 
 const FETCH_DELAY_MS = 1200;
 
@@ -40,6 +42,8 @@ function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange"
   const [value, setValue] = useState("");
   const [loadedHref, setLoadedHref] = useState<string | null>(null);
 
+  const [isSaving, setIsSaving] = useState(false);
+
   const url = parseUrl(value);
   const href = url?.href ?? null;
   const isLoading = href !== null && loadedHref !== href;
@@ -51,20 +55,35 @@ function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange"
     return () => window.clearTimeout(timer);
   }, [href]);
 
-  const canSave = href !== null && !isLoading;
+  const canSave = url !== null && !isLoading && !isSaving;
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canSave) return;
-    console.log("Saving:", href);
-    onOpenChange(false);
-    setValue("");
+
+    setIsSaving(true);
+    try {
+      const isNew = await saveLinkToDb(url.href, url.hostname, "");
+      if (isNew) {
+        toast.success("Link saved");
+      } else {
+        toast.info("That link is already in your library");
+      }
+      onOpenChange(false);
+      setValue("");
+    } catch (error) {
+      console.error("Failed to save link", error);
+      toast.error("Couldn't save the link. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-4">
       <Input
         autoFocus
+        readOnly={isSaving}
         type="text"
         inputMode="url"
         autoComplete="off"
@@ -112,7 +131,7 @@ function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange"
           Close
         </Button>
         <Button type="submit" disabled={!canSave}>
-          Save Link
+          {isSaving ? "Saving…" : "Save Link"}
         </Button>
       </div>
     </form>
