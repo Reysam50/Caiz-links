@@ -32,8 +32,11 @@ import {
   Sun,
   Tags,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Toaster } from "sonner";
+import { useCallback, useEffect, useState } from "react";
+import { Toaster, toast } from "sonner";
+import { LinkCard } from "@/components/link/LinkCard";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getLinksFromDb, type Link } from "@/lib/db";
 
 export default function App() {
   const [isDark, setIsDark] = useState(
@@ -52,6 +55,27 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const [links, setLinks] = useState<Link[]>([]);
+  const [isLoadingLinks, setIsLoadingLinks] = useState(true);
+  const [hasLoadError, setHasLoadError] = useState(false);
+
+  const loadLinks = useCallback(async () => {
+    try {
+      setLinks(await getLinksFromDb());
+      setHasLoadError(false);
+    } catch (error) {
+      console.error("Failed to load links", error);
+      setHasLoadError(true);
+      toast.error("Couldn't load your links.");
+    } finally {
+      setIsLoadingLinks(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLinks();
+  }, [loadLinks]);
+
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -68,7 +92,11 @@ export default function App() {
           className: "!border-border !bg-popover !text-popover-foreground",
         }}
       />
-      <QuickAddDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <QuickAddDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onSaved={loadLinks}
+      >
         <SidebarProvider>
           <Sidebar>
             <SidebarHeader className="px-4 py-4">
@@ -113,7 +141,7 @@ export default function App() {
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {[
-                      { icon: Inbox, label: "Inbox", count: 3 },
+                      { icon: Inbox, label: "Inbox", count: links.length },
                       { icon: FolderOpen, label: "Folders", count: 0 },
                       { icon: Tags, label: "Tags", count: 0 },
                       { icon: Bookmark, label: "Saved", count: 0 },
@@ -182,25 +210,51 @@ export default function App() {
               </div>
             </header>
 
-            <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
-                <Sparkles className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <div className="text-center space-y-1.5">
-                <h1 className="text-lg font-semibold tracking-tight">
-                  Your library is empty
-                </h1>
-                <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
-                  Paste any URL and Caiz-links will fetch its title, description,
-                  and icon automatically.
-                </p>
-              </div>
-          <DialogTrigger asChild>
-            <Button className="gap-2" aria-label="Add your first link">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add your first link
-            </Button>
-          </DialogTrigger>
+            <main className="flex flex-1 flex-col p-6 md:p-8">
+              {isLoadingLinks ? (
+                <div role="status" className="grid gap-3 xl:grid-cols-2">
+                  <span className="sr-only">Loading links</span>
+                  <Skeleton className="h-20 rounded-xl" />
+                  <Skeleton className="h-20 rounded-xl" />
+                </div>
+              ) : hasLoadError && links.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3">
+                  <p className="text-sm text-muted-foreground">Your links couldn’t be loaded.</p>
+                  <Button variant="outline" onClick={() => void loadLinks()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : links.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-4">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+                    <Sparkles className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                  </div>
+                  <div className="text-center space-y-1.5">
+                    <h1 className="text-lg font-semibold tracking-tight">
+                      Your library is empty
+                    </h1>
+                    <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
+                      Paste any URL and Caiz-links will fetch its title, description,
+                      and icon automatically.
+                    </p>
+                  </div>
+                  <DialogTrigger asChild>
+                    <Button className="gap-2" aria-label="Add your first link">
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Add your first link
+                    </Button>
+                  </DialogTrigger>
+                </div>
+              ) : (
+                <>
+                  <h1 className="mb-4 text-lg font-semibold tracking-tight">Library</h1>
+                  <ul className="grid gap-3 xl:grid-cols-2">
+                    {links.map((link) => (
+                      <LinkCard key={link.id} link={link} />
+                    ))}
+                  </ul>
+                </>
+              )}
             </main>
           </SidebarInset>
         </SidebarProvider>

@@ -11,3 +11,16 @@ export function saveLinkToDb(
 ): Promise<boolean> {
   return invoke<boolean>("save_link", { url, title, description });
 }
+
+export interface Link {
+  id: number;
+  url: string;
+  title: string;
+  description: string;
+  created_at: string;
+}
+
+/** Returns all saved links, newest first. */
+export function getLinksFromDb(): Promise<Link[]> {
+  return invoke<Link[]>("get_links");
+}

@@ -21,6 +21,8 @@ interface QuickAddDialogProps {
   onOpenChange: (open: boolean) => void;
   /** App content, which may include a <DialogTrigger>. */
   children: ReactNode;
+  /** Called after a new link is written to the database. */
+  onSaved: () => void;
 }
 
 function parseUrl(value: string): URL | null {
@@ -38,7 +40,10 @@ function parseUrl(value: string): URL | null {
 }
 
 // Mounted only while the dialog is open, so its state resets on close.
-function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange">) {
+function QuickAddForm({
+  onOpenChange,
+  onSaved,
+}: Pick<QuickAddDialogProps, "onOpenChange" | "onSaved">) {
   const [value, setValue] = useState("");
   const [loadedHref, setLoadedHref] = useState<string | null>(null);
 
@@ -66,6 +71,7 @@ function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange"
       const isNew = await saveLinkToDb(url.href, url.hostname, "");
       if (isNew) {
         toast.success("Link saved");
+        onSaved();
       } else {
         toast.info("That link is already in your library");
       }
@@ -138,7 +144,12 @@ function QuickAddForm({ onOpenChange }: Pick<QuickAddDialogProps, "onOpenChange"
   );
 }
 
-export function QuickAddDialog({ open, onOpenChange, children }: QuickAddDialogProps) {
+export function QuickAddDialog({
+  open,
+  onOpenChange,
+  onSaved,
+  children,
+}: QuickAddDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {children}
@@ -156,7 +167,7 @@ export function QuickAddDialog({ open, onOpenChange, children }: QuickAddDialogP
                 Caiz-links will automatically fetch the title and icon.
               </DialogDescription>
             </div>
-            <QuickAddForm onOpenChange={onOpenChange} />
+            <QuickAddForm onOpenChange={onOpenChange} onSaved={onSaved} />
           </motion.div>
         </MotionConfig>
       </DialogContent>
