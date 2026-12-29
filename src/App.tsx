@@ -6,6 +6,10 @@ import { isQuickAddShortcut } from "@/lib/platform";
 import { Archive, Clock, History, Library, Pin, Plus, Search, Settings, Sparkles, Star, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
+import { LinkListRow } from "@/components/link/LinkListRow";
+import { LinkCompactRow } from "@/components/link/LinkCompactRow";
+import { FilterBar } from "@/components/shell/FilterBar";
+import { filterAndSortLinks } from "@/lib/search";
 import { LinkCard } from "@/components/link/LinkCard";
 import { DownloadProgress } from "@/components/setup/DownloadProgress";
 import { useFeatureDownload } from "@/hooks/use-feature-download";
@@ -69,7 +73,6 @@ export default function App() {
   const { version, linkTags, collections, tags } = useOrgStore();
   const linkView =
     activeView in LINK_VIEWS ? LINK_VIEWS[activeView as keyof typeof LINK_VIEWS] : null;
-  const query = searchQuery.trim().toLowerCase();
   const viewLinks = useMemo(() => {
     const base = linksForView(activeView, links);
     if (activeView === "collections") return base.filter((l) => l.collection_id === activeCollectionId);
@@ -80,15 +83,21 @@ export default function App() {
     (activeView === "collections" ? collections.find((c) => c.id === activeCollectionId)?.name
       : activeView === "tags" ? tags.find((t) => t.id === activeTagId)?.name
       : undefined) ?? linkView?.title;
+  const {
+    viewMode, sortBy, sortDir, filterStatus, filterCollectionId, filterFavorites, filterPinned, clearFilters,
+  } = useUiStore();
   const filteredLinks = useMemo(
     () =>
-      viewLinks.filter((link) =>
-        [link.title, link.url, link.description].some((field) =>
-          field.toLowerCase().includes(query)
-        )
+      filterAndSortLinks(
+        viewLinks,
+        searchQuery,
+        { filterStatus, filterCollectionId, filterFavorites, filterPinned },
+        { sortBy, sortDir },
+        { linkTags, collections },
       ),
-    [viewLinks, query]
+    [viewLinks, searchQuery, filterStatus, filterCollectionId, filterFavorites, filterPinned, sortBy, sortDir, linkTags, collections]
   );
+  const Item = viewMode === "list" ? LinkListRow : viewMode === "compact" ? LinkCompactRow : LinkCard;
 
   const loadLinks = useCallback(async () => {
     try {
@@ -233,36 +242,27 @@ export default function App() {
                 </div>
               ) : viewLinks.length === 0 ? (
                 <EmptyState icon={linkView.icon} title={`Nothing in ${heading}`} description={linkView.empty} />
-              ) : filteredLinks.length === 0 ? (
-                <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
-                    <Search className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-1.5 text-center">
-                    <h1 className="text-lg font-semibold tracking-tight">No links match your search</h1>
-                    <p className="max-w-xs break-all text-sm text-muted-foreground">
-                      Nothing found for “{searchQuery.trim()}”.
-                    </p>
-                  </div>
-                  <Button variant="outline" onClick={() => setSearchQuery("")}>
-                    Clear search
-                  </Button>
-                </div>
               ) : (
                 <>
-                  <h1 className="mb-4 text-lg font-semibold tracking-tight">{heading}</h1>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
-                    {filteredLinks.map((link) => (
-                      <LinkCard
-                        key={link.id}
-                        link={link}
-                        onDelete={loadLinks}
-                        onOpen={handleOpen}
-                        onRefreshed={handleRefreshed}
-                        ensureFeatures={ensureFeatures}
-                      />
-                    ))}
-                  </ul>
+                  <h1 className="mb-3 text-lg font-semibold tracking-tight">{heading}</h1>
+                  <FilterBar />
+                  {filteredLinks.length === 0 ? (
+                    <EmptyState
+                      icon={Search}
+                      title="No links match"
+                      description="Try adjusting your search or filters."
+                    >
+                      <Button variant="outline" onClick={() => { setSearchQuery(""); clearFilters(); }}>
+                        Clear search and filters
+                      </Button>
+                    </EmptyState>
+                  ) : (
+                    <ul className={viewMode === "grid" ? "grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2" : "flex flex-col gap-1"}>
+                      {filteredLinks.map((link) => (
+                        <Item key={link.id} link={link} onDelete={loadLinks} onOpen={handleOpen} onRefreshed={handleRefreshed} ensureFeatures={ensureFeatures} />
+                      ))}
+                    </ul>
+                  )}
                 </>
               )}
             </main>
