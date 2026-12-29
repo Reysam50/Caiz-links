@@ -2,18 +2,22 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { appLocalDataDir, join } from "@tauri-apps/api/path";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { motion, useReducedMotion } from "framer-motion";
-import { ExternalLink, Link2 } from "lucide-react";
+import { ExternalLink, Link2, Trash2 } from "lucide-react";
+import { AlertDialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import type { Link } from "@/lib/db";
+import { deleteLinkFromDb, type Link } from "@/lib/db";
 
 interface LinkCardProps {
   link: Link;
+  /** Called after the link is removed from the database. */
+  onDelete: () => void;
 }
 
-export function LinkCard({ link }: LinkCardProps) {
+export function LinkCard({ link, onDelete }: LinkCardProps) {
+  const [isDeleting, setIsDeleting] = useState(false);
   const reduceMotion = useReducedMotion();
   const title = link.title || link.url;
 
@@ -37,6 +41,19 @@ export function LinkCard({ link }: LinkCardProps) {
     };
   }, [link.image_path]);
 
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      await deleteLinkFromDb(link.id, link.image_path);
+      toast.success("Link deleted");
+      onDelete();
+    } catch (error) {
+      console.error("Failed to delete link", error);
+      toast.error("Couldn't delete the link. Please try again.");
+      setIsDeleting(false);
+    }
+  };
+
   const handleOpen = async () => {
     try {
       await openUrl(link.url);
@@ -51,7 +68,7 @@ export function LinkCard({ link }: LinkCardProps) {
       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors duration-200 focus-within:bg-muted/50 hover:bg-muted/50"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors duration-200 focus-within:bg-muted/50 hover:bg-muted/50"
     >
       <div className="flex aspect-video items-center justify-center border-b bg-gradient-to-br from-muted to-card">
         {imageSrc ? (
@@ -84,6 +101,40 @@ export function LinkCard({ link }: LinkCardProps) {
       >
         <ExternalLink className="size-4" aria-hidden="true" />
       </Button>
+      <AlertDialog.Root>
+        <AlertDialog.Trigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={isDeleting}
+            aria-label={`Delete ${title}`}
+            className="opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </Button>
+        </AlertDialog.Trigger>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-xs" />
+          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-5 text-popover-foreground shadow-2xl sm:max-w-sm">
+            <div className="min-w-0 space-y-1">
+              <AlertDialog.Title className="text-base font-medium">Delete this link?</AlertDialog.Title>
+              <AlertDialog.Description className="break-words text-sm text-muted-foreground">
+                “{title}” and its screenshot will be removed. This can’t be undone.
+              </AlertDialog.Description>
+            </div>
+            <div className="flex justify-end gap-2">
+              <AlertDialog.Cancel asChild>
+                <Button variant="outline">Cancel</Button>
+              </AlertDialog.Cancel>
+              <AlertDialog.Action asChild>
+                <Button variant="destructive" onClick={() => void handleDelete()}>
+                  Delete
+                </Button>
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
       </div>
     </motion.li>
   );

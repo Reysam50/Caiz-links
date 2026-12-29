@@ -1,5 +1,7 @@
 mod metadata;
 
+use std::path::{Component, Path};
+
 use serde::{Deserialize, Serialize};
 use sqlx::{Pool, Sqlite};
 use tauri::{AppHandle, Manager, State};
@@ -134,6 +136,49 @@ async fn get_links(instances: State<'_, DbInstances>) -> Result<Vec<Link>, Strin
     select_links(pool).await.map_err(|error| error.to_string())
 }
 
+/// True only for a plain relative path inside `screenshots/`, so a bad value
+/// from the webview can't delete anything else.
+fn is_screenshot_path(path: &Path) -> bool {
+    path.starts_with("screenshots")
+        && path.extension().is_some_and(|extension| extension == "png")
+        && path.components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+#[tauri::command]
+async fn delete_link(
+    app: AppHandle,
+    instances: State<'_, DbInstances>,
+    id: i64,
+    image_path: Option<String>,
+) -> Result<(), String> {
+    {
+        let instances = instances.0.read().await;
+        let DbPool::Sqlite(pool) = instances
+            .get(DB_URL)
+            .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+        sqlx::query("DELETE FROM links WHERE id = $1")
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    // The link is already gone, so file cleanup problems are only logged.
+    let Some(relative) = image_path.filter(|path| is_screenshot_path(Path::new(path))) else {
+        return Ok(());
+    };
+    match app.path().app_local_data_dir() {
+        Ok(dir) => match std::fs::remove_file(dir.join(relative)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                eprintln!("couldn't delete screenshot: {error}");
+            }
+            _ => {}
+        },
+        Err(error) => eprintln!("no app data directory: {error}"),
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = vec![Migration {
@@ -162,7 +207,7 @@ pub fn run() {
                 .add_migrations(DB_URL, migrations)
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![save_link, get_links])
+        .invoke_handler(tauri::generate_handler![save_link, get_links, delete_link])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

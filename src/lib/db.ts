@@ -26,3 +26,9 @@ export interface Link {
 export function getLinksFromDb(): Promise<Link[]> {
   return invoke<Link[]>("get_links");
 }
+
+/** Removes a link and its screenshot file, if it has one. */
+export function deleteLinkFromDb(id: number, image_path: string | null): Promise<void> {
+  // Tauri maps camelCase keys to the command's snake_case parameters.
+  return invoke<void>("delete_link", { id, imagePath: image_path });
+}

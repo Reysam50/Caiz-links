@@ -279,7 +279,7 @@ export default function App() {
                   <h1 className="mb-4 text-lg font-semibold tracking-tight">Library</h1>
                   <ul className="grid gap-3 xl:grid-cols-2">
                     {filteredLinks.map((link) => (
-                      <LinkCard key={link.id} link={link} />
+                      <LinkCard key={link.id} link={link} onDelete={loadLinks} />
                     ))}
                   </ul>
                 </>
