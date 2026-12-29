@@ -1,44 +1,43 @@
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { DialogTrigger } from "@/components/ui/dialog";
 import { QuickAddDialog } from "@/features/quick-add/QuickAddDialog";
-import { isQuickAddShortcut, quickAddShortcutLabel } from "@/lib/platform";
-import { Separator } from "@/components/ui/separator";
-import {
-  Bookmark,
-  FolderOpen,
-  Inbox,
-  Link2,
-  Moon,
-  Plus,
-  Search,
-  Settings,
-  Sparkles,
-  Sun,
-  Tags,
-} from "lucide-react";
+import { isQuickAddShortcut } from "@/lib/platform";
+import { Archive, Clock, History, Library, Pin, Plus, Search, Settings, Sparkles, Star, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkCard } from "@/components/link/LinkCard";
 import { DownloadProgress } from "@/components/setup/DownloadProgress";
 import { useFeatureDownload } from "@/hooks/use-feature-download";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getLinksFromDb, type Link } from "@/lib/db";
+import { getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Stats } from "@/lib/db";
+import { MotionConfig } from "framer-motion";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { AppSidebar } from "@/components/shell/AppSidebar";
+import { EmptyState } from "@/components/shell/EmptyState";
+import { Dashboard } from "@/features/dashboard/Dashboard";
+import { linksForView } from "@/lib/views";
+import { useUiStore } from "@/stores/uiStore";
+
+const NO_STATS: Stats = {
+  links: 0, collections: 0, tags: 0, pinned: 0, archived: 0, favourites: 0, visited: 0,
+};
+
+const LINK_VIEWS = {
+  pinned: { title: "Pinned", icon: Pin, empty: "Pinning arrives in a later update." },
+  library: { title: "Links", icon: Library, empty: "Links you save appear here." },
+  favourites: { title: "Favourites", icon: Star, empty: "Marking favourites arrives in a later update." },
+  recent: { title: "Recently Added", icon: Clock, empty: "Links you save appear here." },
+  visited: { title: "Recently Visited", icon: History, empty: "Open a link and it appears here." },
+  archived: { title: "Archived", icon: Archive, empty: "Archiving arrives in a later update." },
+};
+
+/** Only needed when the sidebar, and its own toggle, are out of sight. */
+function ReopenSidebar() {
+  const { state, isMobile } = useSidebar();
+  if (!isMobile && state === "expanded") return null;
+  return <SidebarTrigger className="mb-2" aria-label="Open sidebar" />;
+}
 
 export default function App() {
   const [isDark, setIsDark] = useState(
@@ -61,21 +60,27 @@ export default function App() {
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [stats, setStats] = useState<Stats>(NO_STATS);
+  const { activeView, searchQuery, setSearchQuery } = useUiStore();
+  const linkView =
+    activeView in LINK_VIEWS ? LINK_VIEWS[activeView as keyof typeof LINK_VIEWS] : null;
   const query = searchQuery.trim().toLowerCase();
+  const viewLinks = useMemo(() => linksForView(activeView, links), [activeView, links]);
   const filteredLinks = useMemo(
     () =>
-      links.filter((link) =>
+      viewLinks.filter((link) =>
         [link.title, link.url, link.description].some((field) =>
-          (field ?? "").toLowerCase().includes(query)
+          field.toLowerCase().includes(query)
         )
       ),
-    [links, query]
+    [viewLinks, query]
   );
 
   const loadLinks = useCallback(async () => {
     try {
-      setLinks(await getLinksFromDb());
+      const [nextLinks, nextStats] = await Promise.all([getLinksFromDb(), getStatsFromDb()]);
+      setLinks(nextLinks);
+      setStats(nextStats);
       setHasLoadError(false);
     } catch (error) {
       console.error("Failed to load links", error);
@@ -106,6 +111,26 @@ export default function App() {
     );
   }, []);
 
+  const handleOpen = useCallback(
+    async (link: Link) => {
+      try {
+        await openUrl(link.url);
+      } catch (error) {
+        console.error("Failed to open link", error);
+        toast.error("Couldn't open the link.");
+        return;
+      }
+      try {
+        await recordVisitInDb(link.id);
+        await loadLinks();
+      } catch (error) {
+        console.error("Failed to record visit", error);
+        toast.error("Couldn't update your visit history.");
+      }
+    },
+    [loadLinks]
+  );
+
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -114,7 +139,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <Toaster
         theme={isDark ? "dark" : "light"}
         position="bottom-right"
@@ -129,126 +154,21 @@ export default function App() {
         onSaved={loadLinks}
       >
         <SidebarProvider>
-          <Sidebar>
-            <SidebarHeader className="px-4 py-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold leading-tight tracking-tight">
-                    Caiz-links
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Your link library
-                  </span>
-                </div>
-              </div>
-            </SidebarHeader>
+          <AppSidebar
+            stats={stats}
+            isDark={isDark}
+            onToggleTheme={toggleTheme}
+            onNewLink={() => setIsDialogOpen(true)}
+          />
 
-            <SidebarContent>
-              <SidebarGroup>
-                <SidebarGroupContent className="px-2">
-                  <Button
-                    className="w-full justify-start gap-2"
-                    size="sm"
-                    aria-label="Add a new link"
-                    onClick={() => setIsDialogOpen(true)}
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Quick Add Link
-                    <Badge
-                      variant="secondary"
-                      className="ml-auto text-[10px] font-normal"
-                    >
-                      {quickAddShortcutLabel}
-                    </Badge>
-                  </Button>
-                </SidebarGroupContent>
-              </SidebarGroup>
-
-              <SidebarGroup>
-                <SidebarGroupLabel>Library</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {[
-                      { icon: Inbox, label: "Inbox", count: links.length },
-                      { icon: FolderOpen, label: "Folders", count: 0 },
-                      { icon: Tags, label: "Tags", count: 0 },
-                      { icon: Bookmark, label: "Saved", count: 0 },
-                    ].map((item) => (
-                      <SidebarMenuItem key={item.label}>
-                        <SidebarMenuButton tooltip={item.label} aria-label={item.label}>
-                          <item.icon className="h-4 w-4" aria-hidden="true" />
-                          <span>{item.label}</span>
-                          {item.count > 0 && (
-                            <Badge
-                              variant="secondary"
-                              className="ml-auto text-[10px] font-normal"
-                            >
-                              {item.count}
-                            </Badge>
-                          )}
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </SidebarContent>
-
-            <SidebarFooter className="px-2 pb-3">
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    onClick={toggleTheme}
-                    aria-label="Toggle dark mode"
-                    tooltip={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                  >
-                    {isDark ? (
-                      <Sun className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Moon className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    <span>{isDark ? "Light mode" : "Dark mode"}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton aria-label="Open settings" tooltip="Settings">
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                    <span>Settings</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarFooter>
-          </Sidebar>
-
-          <SidebarInset>
-            <header className="flex h-14 items-center gap-3 border-b px-4">
-              <SidebarTrigger aria-label="Toggle sidebar" />
-              <Separator orientation="vertical" className="h-5" />
-              <div className="relative flex-1 max-w-sm">
-                <Search
-                  className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  placeholder="Search links…"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  aria-label="Search links"
-                  className="h-9 w-full rounded-md border border-input bg-transparent pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </div>
-            </header>
-
-            <main className="flex flex-1 flex-col p-6 md:p-8">
+          <SidebarInset className="min-w-0">
+            <main aria-busy={isLoadingLinks} className="flex min-w-0 flex-1 flex-col p-3">
+              <ReopenSidebar />
               {isLoadingLinks ? (
-                <div role="status" className="grid gap-3 xl:grid-cols-2">
+                <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
                   <span className="sr-only">Loading links</span>
-                  <Skeleton className="h-20 rounded-xl" />
-                  <Skeleton className="h-20 rounded-xl" />
+                  <Skeleton className="h-72 rounded-xl" />
+                  <Skeleton className="h-72 rounded-xl" />
                 </div>
               ) : hasLoadError && links.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
@@ -257,6 +177,12 @@ export default function App() {
                     Try again
                   </Button>
                 </div>
+              ) : activeView === "dashboard" ? (
+                <Dashboard links={links} stats={stats} actions={{ onDelete: loadLinks, onOpen: handleOpen, onRefreshed: handleRefreshed, ensureFeatures }} />
+              ) : activeView === "settings" ? (
+                <EmptyState icon={Settings} title="Settings" description="There's nothing to configure yet. The theme switch is in the sidebar." />
+              ) : !linkView ? (
+                <EmptyState icon={Wrench} title="Not available yet" description="This view arrives in a later update." />
               ) : links.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-4">
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
@@ -278,6 +204,8 @@ export default function App() {
                     </Button>
                   </DialogTrigger>
                 </div>
+              ) : viewLinks.length === 0 ? (
+                <EmptyState icon={linkView.icon} title={`Nothing in ${linkView.title}`} description={linkView.empty} />
               ) : filteredLinks.length === 0 ? (
                 <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4">
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
@@ -295,13 +223,14 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  <h1 className="mb-4 text-lg font-semibold tracking-tight">Library</h1>
-                  <ul className="grid gap-3 xl:grid-cols-2">
+                  <h1 className="mb-4 text-lg font-semibold tracking-tight">{linkView.title}</h1>
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
                     {filteredLinks.map((link) => (
                       <LinkCard
                         key={link.id}
                         link={link}
                         onDelete={loadLinks}
+                        onOpen={handleOpen}
                         onRefreshed={handleRefreshed}
                         ensureFeatures={ensureFeatures}
                       />
@@ -313,6 +242,6 @@ export default function App() {
           </SidebarInset>
         </SidebarProvider>
       </QuickAddDialog>
-    </>
+    </MotionConfig>
   );
 }

@@ -1,51 +1,61 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { appLocalDataDir, join } from "@tauri-apps/api/path";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { motion, useReducedMotion } from "framer-motion";
-import { ExternalLink, Link2, RefreshCw, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Calendar, ExternalLink, Folder, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
+import { useLinkImage } from "@/hooks/use-link-image";
 import { cn } from "@/lib/utils";
 
 interface LinkCardProps {
   link: Link;
   /** Called after the link is removed from the database. */
   onDelete: () => void;
+  onOpen: (link: Link) => void;
   /** Called with the updated row after a successful refresh. */
   onRefreshed: (link: Link) => void;
   /** Resolves to whether screenshots can be taken, downloading if needed. */
   ensureFeatures: () => Promise<boolean>;
+  className?: string;
 }
 
-export function LinkCard({ link, onDelete, onRefreshed, ensureFeatures }: LinkCardProps) {
+export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, className }: LinkCardProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const reduceMotion = useReducedMotion();
   const title = link.title || link.url;
 
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [imageSrc, setImageSrc] = useLinkImage(link.image_path);
+
+  // Set for a moment after a click, to confirm the link is opening.
+  const [click, setClick] = useState<{ x: number; y: number; id: number } | null>(null);
+  const host = URL.canParse(link.url) ? new URL(link.url).hostname : link.url;
+  const saved = new Date(link.created_at).toLocaleDateString(undefined, {
+    month: "short", day: "numeric", year: "numeric",
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    setImageSrc(null);
-    const path = link.image_path;
-    if (!path) return;
-    void (async () => {
-      try {
-        const src = convertFileSrc(await join(await appLocalDataDir(), path));
-        if (!cancelled) setImageSrc(src);
-      } catch (error) {
-        console.error("Failed to resolve screenshot path", error);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [link.image_path]);
+    if (!click) return;
+    const timer = window.setTimeout(() => setClick(null), 900);
+    return () => window.clearTimeout(timer);
+  }, [click]);
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    // Keyboard activation has no pointer position, so start from the centre.
+    const fromPointer = event.detail > 0;
+    setClick({
+      x: fromPointer ? event.clientX - box.left : box.width / 2,
+      y: fromPointer ? event.clientY - box.top : box.height / 2,
+      id: event.timeStamp,
+    });
+    onOpen(link);
+  };
+
+  const action =
+    "bg-popover/90 text-popover-foreground focus-visible:ring-2";
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -77,82 +87,116 @@ export function LinkCard({ link, onDelete, onRefreshed, ensureFeatures }: LinkCa
     }
   };
 
-  const handleOpen = async () => {
-    try {
-      await openUrl(link.url);
-    } catch (error) {
-      console.error("Failed to open link", error);
-      toast.error("Couldn't open the link.");
-    }
-  };
-
   return (
     <motion.li
       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      whileTap={reduceMotion ? undefined : { scale: 0.97 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors duration-200 focus-within:bg-muted/50 hover:bg-muted/50"
+      className={cn(
+        "group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors hover:border-ring",
+        click && "border-primary",
+        className
+      )}
     >
-      <div className="flex aspect-video items-center justify-center border-b bg-gradient-to-br from-muted to-card">
-        {imageSrc ? (
+      <div className="relative flex aspect-video items-center justify-center border-b bg-muted">
+        {imageSrc && (
           <img
             src={imageSrc}
             alt=""
             loading="lazy"
             onError={() => setImageSrc(null)}
-            className="h-full w-full object-cover object-top"
+            className="absolute inset-0 size-full object-contain"
           />
-        ) : (
-          <Link2 className="size-6 text-muted-foreground" aria-hidden="true" />
         )}
+        {!imageSrc && <Link2 className="size-6 text-muted-foreground" aria-hidden="true" />}
       </div>
-      <div className="flex items-start gap-3 p-4">
-      <div className="min-w-0 flex-1 space-y-1">
-        <h2 className="truncate text-sm font-bold">{title}</h2>
-        <p className="truncate font-mono text-xs text-muted-foreground" title={link.url}>
-          {link.url}
+      <div className="flex flex-1 flex-col justify-between gap-2 p-3">
+        <h3 className="line-clamp-2 text-sm font-medium text-primary">{title}</h3>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Link2 className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{host}</span>
         </p>
-        {link.description && (
-          <p className="line-clamp-2 text-sm text-muted-foreground">{link.description}</p>
-        )}
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => void handleRefresh()}
-        disabled={isRefreshing || isDeleting}
-        aria-busy={isRefreshing}
-        aria-label={`Refresh screenshot for ${title}`}
+      <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Folder className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">Unsorted</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <Calendar className="size-3" aria-hidden="true" />
+          {saved}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleClick}
+        aria-label={`Open ${title}`}
+        title={link.url}
+        className="absolute inset-0 z-10 overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        {click && !reduceMotion && (
+          <motion.span
+            key={click.id}
+            aria-hidden="true"
+            className="pointer-events-none absolute -ml-6 -mt-6 size-12 rounded-full bg-primary"
+            style={{ left: click.x, top: click.y }}
+            initial={{ scale: 0, opacity: 0.45 }}
+            animate={{ scale: 12, opacity: 0 }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+          />
+        )}
+      </button>
+
+      <div aria-live="polite" className="pointer-events-none absolute inset-x-0 top-0 z-20 flex aspect-video items-end justify-center pb-2">
+        <AnimatePresence>
+          {click && (
+            <motion.span
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-md"
+            >
+              <ExternalLink className="size-3" aria-hidden="true" />
+              Opening…
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div
         className={cn(
-          "opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+          "absolute right-2 top-2 z-20 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
           isRefreshing && "opacity-100"
         )}
       >
-        <RefreshCw
-          className={cn("size-4", isRefreshing && "animate-spin motion-reduce:animate-none")}
-          aria-hidden="true"
-        />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={handleOpen}
-        aria-label={`Open ${title}`}
-      >
-        <ExternalLink className="size-4" aria-hidden="true" />
-      </Button>
-      <AlertDialog.Root>
-        <AlertDialog.Trigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={isDeleting || isRefreshing}
-            aria-label={`Delete ${title}`}
-            className="opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </Button>
-        </AlertDialog.Trigger>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => void handleRefresh()}
+          disabled={isRefreshing || isDeleting}
+          aria-busy={isRefreshing}
+          aria-label={`Refresh screenshot for ${title}`}
+          className={action}
+        >
+          <RefreshCw
+            className={cn(isRefreshing && "animate-spin motion-reduce:animate-none")}
+            aria-hidden="true"
+          />
+        </Button>
+        <AlertDialog.Root>
+          <AlertDialog.Trigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={isDeleting || isRefreshing}
+              aria-label={`Delete ${title}`}
+              className={cn(action, "hover:text-destructive")}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </AlertDialog.Trigger>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-xs" />
           <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-5 text-popover-foreground shadow-2xl sm:max-w-sm">
@@ -174,7 +218,7 @@ export function LinkCard({ link, onDelete, onRefreshed, ensureFeatures }: LinkCa
             </div>
           </AlertDialog.Content>
         </AlertDialog.Portal>
-      </AlertDialog.Root>
+        </AlertDialog.Root>
       </div>
     </motion.li>
   );

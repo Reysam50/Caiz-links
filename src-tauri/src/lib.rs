@@ -11,7 +11,7 @@ use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 /// Must match `plugins.sql.preload` in tauri.conf.json.
 const DB_URL: &str = "sqlite:caiz-links.db";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Link {
     pub id: i64,
     pub url: String,
@@ -19,30 +19,26 @@ pub struct Link {
     pub description: String,
     pub created_at: String,
     pub image_path: Option<String>,
+    pub favicon: Option<String>,
+    pub notes: String,
+    pub is_favorite: bool,
+    pub is_pinned: bool,
+    pub is_archived: bool,
+    pub last_visited_at: Option<String>,
+    pub visited_count: i64,
+    pub status: String,
+    pub last_checked_at: Option<String>,
+    pub http_status: Option<i64>,
+    pub collection_id: Option<i64>,
+    pub custom_title: Option<String>,
+    pub custom_description: Option<String>,
+    pub custom_image: Option<String>,
 }
 
 async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
-    let rows: Vec<(i64, String, String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, url, COALESCE(title, ''), COALESCE(description, ''), created_at, image_path
-         FROM links
-         ORDER BY created_at DESC, id DESC",
-    )
-    .fetch_all(pool)
-    .await?;
-
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, url, title, description, created_at, image_path)| Link {
-                id,
-                url,
-                title,
-                description,
-                created_at,
-                image_path,
-            },
-        )
-        .collect())
+    sqlx::query_as("SELECT * FROM links ORDER BY created_at DESC, id DESC")
+        .fetch_all(pool)
+        .await
 }
 
 /// Returns `false` when the URL is already in the library.
@@ -182,7 +178,7 @@ async fn refresh_link_metadata(
             .await
             .inspect_err(|error| eprintln!("refresh failed: {error}"))?;
 
-    let updated: Result<Option<(String, String, String)>, String> = async {
+    let updated: Result<Option<Link>, String> = async {
         let instances = instances.0.read().await;
         let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
         sqlx::query_as(
@@ -191,7 +187,7 @@ async fn refresh_link_metadata(
                  description = COALESCE(NULLIF($2, ''), description),
                  image_path = $3
              WHERE id = $4
-             RETURNING COALESCE(title, ''), COALESCE(description, ''), created_at",
+             RETURNING *",
         )
         .bind(&title)
         .bind(&description)
@@ -204,18 +200,11 @@ async fn refresh_link_metadata(
     .await;
 
     match updated {
-        Ok(Some((title, description, created_at))) => {
+        Ok(Some(link)) => {
             if let Some(old) = previous_image {
                 remove_screenshot(&data_dir, &old);
             }
-            Ok(Link {
-                id,
-                url,
-                title,
-                description,
-                created_at,
-                image_path: Some(image_path),
-            })
+            Ok(link)
         }
         other => {
             remove_screenshot(&data_dir, &image_path);
@@ -258,6 +247,12 @@ async fn delete_link(
         let DbPool::Sqlite(pool) = instances
             .get(DB_URL)
             .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+        // No foreign keys exist, so tag links are removed here.
+        sqlx::query("DELETE FROM link_tags WHERE link_id = $1")
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query("DELETE FROM links WHERE id = $1")
             .bind(id)
             .execute(pool)
@@ -273,6 +268,51 @@ async fn delete_link(
         }
     }
     Ok(())
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Stats {
+    links: i64,
+    collections: i64,
+    tags: i64,
+    pinned: i64,
+    archived: i64,
+    favourites: i64,
+    visited: i64,
+}
+
+#[tauri::command]
+async fn get_stats(instances: State<'_, DbInstances>) -> Result<Stats, String> {
+    let instances = instances.0.read().await;
+    let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+    sqlx::query_as(
+        "SELECT
+           (SELECT COUNT(*) FROM links WHERE is_archived = 0) AS links,
+           (SELECT COUNT(*) FROM collections) AS collections,
+           (SELECT COUNT(*) FROM tags) AS tags,
+           (SELECT COUNT(*) FROM links WHERE is_pinned = 1 AND is_archived = 0) AS pinned,
+           (SELECT COUNT(*) FROM links WHERE is_archived = 1) AS archived,
+           (SELECT COUNT(*) FROM links WHERE is_favorite = 1 AND is_archived = 0) AS favourites,
+           (SELECT COUNT(*) FROM links WHERE last_visited_at IS NOT NULL AND is_archived = 0) AS visited",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn record_visit(instances: State<'_, DbInstances>, id: i64) -> Result<(), String> {
+    let instances = instances.0.read().await;
+    let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+    sqlx::query(
+        "UPDATE links SET visited_count = visited_count + 1,
+         last_visited_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = $1",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .map(|_| ())
+    .map_err(|error| error.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -296,6 +336,35 @@ pub fn run() {
             sql: "ALTER TABLE links ADD COLUMN image_path TEXT;",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 3,
+            description: "add organisation schema",
+            sql: "
+                ALTER TABLE links ADD COLUMN favicon TEXT;
+                ALTER TABLE links ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+                ALTER TABLE links ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE links ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE links ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE links ADD COLUMN last_visited_at TEXT;
+                ALTER TABLE links ADD COLUMN visited_count INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE links ADD COLUMN status TEXT NOT NULL DEFAULT 'unchecked';
+                ALTER TABLE links ADD COLUMN last_checked_at TEXT;
+                ALTER TABLE links ADD COLUMN http_status INTEGER;
+                ALTER TABLE links ADD COLUMN collection_id INTEGER;
+                ALTER TABLE links ADD COLUMN custom_title TEXT;
+                ALTER TABLE links ADD COLUMN custom_description TEXT;
+                ALTER TABLE links ADD COLUMN custom_image TEXT;
+                CREATE TABLE collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL, parent_id INTEGER,
+                    color TEXT, icon TEXT, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+                CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT,
+                    created_at TEXT NOT NULL);
+                CREATE TABLE link_tags (link_id INTEGER NOT NULL, tag_id INTEGER NOT NULL,
+                    PRIMARY KEY (link_id, tag_id));
+                CREATE TABLE smart_collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                    rules TEXT NOT NULL, created_at TEXT NOT NULL);
+            ",
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -310,6 +379,8 @@ pub fn run() {
             save_link,
             get_links,
             delete_link,
+            get_stats,
+            record_visit,
             refresh_link_metadata,
             browser_setup::check_browser,
             browser_setup::download_browser,
