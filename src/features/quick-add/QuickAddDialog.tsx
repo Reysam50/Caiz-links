@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { Link2 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,8 +13,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { saveLinkToDb } from "@/lib/db";
-
-const FETCH_DELAY_MS = 1200;
 
 interface QuickAddDialogProps {
   open: boolean;
@@ -45,22 +43,19 @@ function QuickAddForm({
   onSaved,
 }: Pick<QuickAddDialogProps, "onOpenChange" | "onSaved">) {
   const [value, setValue] = useState("");
-  const [loadedHref, setLoadedHref] = useState<string | null>(null);
-
   const [isSaving, setIsSaving] = useState(false);
-
-  const url = parseUrl(value);
-  const href = url?.href ?? null;
-  const isLoading = href !== null && loadedHref !== href;
+  const isMounted = useRef(true);
 
   useEffect(() => {
-    setLoadedHref(null);
-    if (!href) return;
-    const timer = window.setTimeout(() => setLoadedHref(href), FETCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [href]);
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
-  const canSave = url !== null && !isLoading && !isSaving;
+  const url = parseUrl(value);
+
+  const canSave = url !== null && !isSaving;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -75,8 +70,8 @@ function QuickAddForm({
       } else {
         toast.info("That link is already in your library");
       }
-      onOpenChange(false);
-      setValue("");
+      // The user may have closed the dialog while the page was loading.
+      if (isMounted.current) onOpenChange(false);
     } catch (error) {
       console.error("Failed to save link", error);
       toast.error("Couldn't save the link. Please try again.");
@@ -101,8 +96,8 @@ function QuickAddForm({
         className="h-12 px-4 text-base md:text-base"
       />
 
-      <div aria-live="polite" aria-busy={isLoading} className="min-h-16">
-        {url && isLoading && (
+      <div aria-live="polite" aria-busy={isSaving} className="min-h-16">
+        {url && isSaving && (
           <div className="flex items-center gap-3 rounded-lg border p-3">
             <span className="sr-only">Fetching metadata</span>
             <Skeleton className="size-10 shrink-0" />
@@ -113,7 +108,7 @@ function QuickAddForm({
           </div>
         )}
 
-        {url && !isLoading && (
+        {url && !isSaving && (
           <div className="flex items-center gap-3 rounded-lg border p-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
               <Link2 className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -164,7 +159,7 @@ export function QuickAddDialog({
             <div className="space-y-1">
               <DialogTitle>Quick Add Link</DialogTitle>
               <DialogDescription>
-                Caiz-links will automatically fetch the title and icon.
+                Caiz-links will automatically fetch the title and a screenshot.
               </DialogDescription>
             </div>
             <QuickAddForm onOpenChange={onOpenChange} onSaved={onSaved} />

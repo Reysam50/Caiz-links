@@ -18,6 +18,8 @@ export interface Link {
   title: string;
   description: string;
   created_at: string;
+  /** Relative to AppLocalData; null or empty when there is no screenshot. */
+  image_path: string | null;
 }
 
 /** Returns all saved links, newest first. */

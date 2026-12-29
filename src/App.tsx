@@ -32,7 +32,7 @@ import {
   Sun,
   Tags,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkCard } from "@/components/link/LinkCard";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -58,6 +58,18 @@ export default function App() {
   const [links, setLinks] = useState<Link[]>([]);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const query = searchQuery.trim().toLowerCase();
+  const filteredLinks = useMemo(
+    () =>
+      links.filter((link) =>
+        [link.title, link.url, link.description].some((field) =>
+          (field ?? "").toLowerCase().includes(query)
+        )
+      ),
+    [links, query]
+  );
 
   const loadLinks = useCallback(async () => {
     try {
@@ -203,7 +215,9 @@ export default function App() {
                 />
                 <input
                   type="search"
-                  placeholder="Search links, tags, folders…"
+                  placeholder="Search links…"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
                   aria-label="Search links"
                   className="h-9 w-full rounded-md border border-input bg-transparent pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 />
@@ -235,7 +249,7 @@ export default function App() {
                     </h1>
                     <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
                       Paste any URL and Caiz-links will fetch its title, description,
-                      and icon automatically.
+                      and a screenshot automatically.
                     </p>
                   </div>
                   <DialogTrigger asChild>
@@ -245,11 +259,26 @@ export default function App() {
                     </Button>
                   </DialogTrigger>
                 </div>
+              ) : filteredLinks.length === 0 ? (
+                <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+                    <Search className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1.5 text-center">
+                    <h1 className="text-lg font-semibold tracking-tight">No links match your search</h1>
+                    <p className="max-w-xs break-all text-sm text-muted-foreground">
+                      Nothing found for “{searchQuery.trim()}”.
+                    </p>
+                  </div>
+                  <Button variant="outline" onClick={() => setSearchQuery("")}>
+                    Clear search
+                  </Button>
+                </div>
               ) : (
                 <>
                   <h1 className="mb-4 text-lg font-semibold tracking-tight">Library</h1>
                   <ul className="grid gap-3 xl:grid-cols-2">
-                    {links.map((link) => (
+                    {filteredLinks.map((link) => (
                       <LinkCard key={link.id} link={link} />
                     ))}
                   </ul>

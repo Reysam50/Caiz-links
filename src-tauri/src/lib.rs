@@ -1,6 +1,8 @@
+mod metadata;
+
 use serde::{Deserialize, Serialize};
 use sqlx::{Pool, Sqlite};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
 /// Must match `plugins.sql.preload` in tauri.conf.json.
@@ -13,11 +15,12 @@ pub struct Link {
     pub title: String,
     pub description: String,
     pub created_at: String,
+    pub image_path: Option<String>,
 }
 
 async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
-    let rows: Vec<(i64, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, url, COALESCE(title, ''), COALESCE(description, ''), created_at
+    let rows: Vec<(i64, String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, url, COALESCE(title, ''), COALESCE(description, ''), created_at, image_path
          FROM links
          ORDER BY created_at DESC, id DESC",
     )
@@ -26,12 +29,13 @@ async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
 
     Ok(rows
         .into_iter()
-        .map(|(id, url, title, description, created_at)| Link {
+        .map(|(id, url, title, description, created_at, image_path)| Link {
             id,
             url,
             title,
             description,
             created_at,
+            image_path,
         })
         .collect())
 }
@@ -42,23 +46,34 @@ async fn insert_link(
     url: &str,
     title: &str,
     description: &str,
+    image_path: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
-        "INSERT INTO links (url, title, description, created_at)
-         VALUES ($1, $2, $3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        "INSERT INTO links (url, title, description, image_path, created_at)
+         VALUES ($1, $2, $3, $4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(url) DO NOTHING",
     )
     .bind(url)
     .bind(title)
     .bind(description)
+    .bind(image_path)
     .execute(pool)
     .await?;
 
     Ok(result.rows_affected() == 1)
 }
 
+async fn link_exists(pool: &Pool<Sqlite>, url: &str) -> Result<bool, sqlx::Error> {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM links WHERE url = $1")
+        .bind(url)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some())
+}
+
 #[tauri::command]
 async fn save_link(
+    app: AppHandle,
     instances: State<'_, DbInstances>,
     url: String,
     title: String,
@@ -68,13 +83,43 @@ async fn save_link(
         return Err("Only web links can be saved".into());
     }
 
+    // Skip launching Chrome for duplicates. The block releases the lock
+    // so it isn't held while the page loads.
+    {
+        let instances = instances.0.read().await;
+        // Only the SQLite driver is enabled, so `DbPool` has a single variant.
+        let DbPool::Sqlite(pool) = instances
+            .get(DB_URL)
+            .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+        if link_exists(pool, &url).await.map_err(|error| error.to_string())? {
+            return Ok(false);
+        }
+    }
+
+    // Without a data directory, still save the link, just without metadata.
+    let (title, fetched_description, image_path) = match app.path().app_local_data_dir() {
+        Ok(dir) => {
+            metadata::fetch_or_fallback(url.clone(), title, dir.to_string_lossy().into_owned())
+                .await
+        }
+        Err(error) => {
+            eprintln!("no app data directory: {error}");
+            (title, String::new(), String::new())
+        }
+    };
+    let description = if fetched_description.is_empty() {
+        description
+    } else {
+        fetched_description
+    };
+    let image_path = Some(image_path.as_str()).filter(|path| !path.is_empty());
+
     let instances = instances.0.read().await;
-    // Only the SQLite driver is enabled, so `DbPool` has a single variant.
     let DbPool::Sqlite(pool) = instances
         .get(DB_URL)
         .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
 
-    insert_link(pool, &url, &title, &description)
+    insert_link(pool, &url, &title, &description, image_path)
         .await
         .map_err(|error| error.to_string())
 }
@@ -101,6 +146,12 @@ pub fn run() {
             description TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );",
+        kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 2,
+        description: "add link image path",
+        sql: "ALTER TABLE links ADD COLUMN image_path TEXT;",
         kind: MigrationKind::Up,
     }];
 
