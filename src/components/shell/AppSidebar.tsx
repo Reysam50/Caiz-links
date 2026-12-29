@@ -1,23 +1,25 @@
 import {
-  Archive, ChevronDown, Clock, Ellipsis, Folder, FolderPlus, Hash, History, House, Link2,
-  Moon, Pin, Plus, Search, Settings, Star, Sun, Tag, X, type LucideIcon,
+  Archive, ChevronDown, Clock, Ellipsis, Folder, Hash, History, House, Link2,
+  Moon, Pin, Plus, Search, Settings, Star, Sun, X, type LucideIcon,
 } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import type { ReactNode } from "react";
 
+import { CollectionSection, TagSection } from "@/components/shell/OrgSections";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
   SidebarHeader, SidebarInput, SidebarMenu, SidebarMenuBadge, SidebarMenuButton,
   SidebarMenuItem, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar";
-import type { Stats } from "@/lib/db";
+import type { Link, Stats } from "@/lib/db";
 import { quickAddShortcutLabel } from "@/lib/platform";
 import { RECENT_LIMIT } from "@/lib/views";
 import { useUiStore, type ActiveView } from "@/stores/uiStore";
 
 interface AppSidebarProps {
   stats: Stats;
+  links: Link[];
   isDark: boolean;
   onToggleTheme: () => void;
   onNewLink: () => void;
@@ -42,7 +44,7 @@ function Section({ title, icon: Icon, children }: { title: string; icon: LucideI
   );
 }
 
-export function AppSidebar({ stats, isDark, onToggleTheme, onNewLink }: AppSidebarProps) {
+export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: AppSidebarProps) {
   const { activeView, searchQuery, setView, setSearchQuery } = useUiStore();
   const { setOpenMobile } = useSidebar();
 
@@ -90,15 +92,9 @@ export function AppSidebar({ stats, isDark, onToggleTheme, onNewLink }: AppSideb
             <Plus aria-hidden="true" />
             New Link
           </Button>
-          {[
-            { label: "New collection", icon: FolderPlus },
-            { label: "New tag", icon: Tag },
-            { label: "More options", icon: Ellipsis },
-          ].map(({ label, icon: Icon }) => (
-            <Button key={label} variant="secondary" size="icon-sm" disabled aria-label={`${label} (coming later)`}>
-              <Icon aria-hidden="true" />
-            </Button>
-          ))}
+          <Button variant="secondary" size="icon-sm" disabled aria-label="More options (coming later)">
+            <Ellipsis aria-hidden="true" />
+          </Button>
         </div>
       </SidebarHeader>
 
@@ -122,10 +118,10 @@ export function AppSidebar({ stats, isDark, onToggleTheme, onNewLink }: AppSideb
           </SidebarMenu>
         </SidebarGroup>
         <Section title="Collections" icon={Folder}>
-          <p className="px-2 py-1 text-xs text-muted-foreground">No collections yet</p>
+          <CollectionSection links={links} />
         </Section>
         <Section title="Tags" icon={Hash}>
-          <p className="px-2 py-1 text-xs text-muted-foreground">No tags yet</p>
+          <TagSection links={links} />
         </Section>
       </SidebarContent>
 

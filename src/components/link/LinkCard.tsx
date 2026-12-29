@@ -4,6 +4,9 @@ import { AlertDialog } from "radix-ui";
 import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
+import { LinkOrganise } from "@/components/link/LinkOrganise";
+import { Dot } from "@/components/shared/pickers";
+import { useOrgStore } from "@/stores/orgStore";
 import { Button } from "@/components/ui/button";
 import { deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
 import { useLinkImage } from "@/hooks/use-link-image";
@@ -25,6 +28,8 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const reduceMotion = useReducedMotion();
+  const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
+  const collection = useOrgStore((s) => s.collections.find((c) => c.id === link.collection_id));
   const title = link.title || link.url;
 
   const [imageSrc, setImageSrc] = useLinkImage(link.image_path);
@@ -117,11 +122,18 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           <Link2 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{host}</span>
         </p>
+        {link.description && <p className="line-clamp-2 text-xs text-muted-foreground">{link.description}</p>}
+        {tags.length > 0 && (
+          <ul aria-label="Tags" className="flex flex-wrap gap-1 text-xs">
+            {tags.slice(0, 3).map((t) => <li key={t.id} className="flex items-center gap-1 rounded-full bg-muted px-2"><Dot color={t.color} />{t.name}</li>)}
+            {tags.length > 3 && <li className="text-muted-foreground">+{tags.length - 3}</li>}
+          </ul>
+        )}
       </div>
       <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5">
           <Folder className="size-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">Unsorted</span>
+          <span className="truncate">{collection?.name ?? "Unsorted"}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           <Calendar className="size-3" aria-hidden="true" />
@@ -167,7 +179,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
 
       <div
         className={cn(
-          "absolute right-2 top-2 z-20 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+          "absolute right-2 top-2 z-20 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100",
           isRefreshing && "opacity-100"
         )}
       >
@@ -185,6 +197,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
             aria-hidden="true"
           />
         </Button>
+        <LinkOrganise link={link} title={title} className={action} />
         <AlertDialog.Root>
           <AlertDialog.Trigger asChild>
             <Button

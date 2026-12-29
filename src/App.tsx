@@ -10,13 +10,15 @@ import { LinkCard } from "@/components/link/LinkCard";
 import { DownloadProgress } from "@/components/setup/DownloadProgress";
 import { useFeatureDownload } from "@/hooks/use-feature-download";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Stats } from "@/lib/db";
+import { getCollectionsFromDb, getTagsFromDb, getAllLinkTagsFromDb, getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Stats, type Tag } from "@/lib/db";
 import { MotionConfig } from "framer-motion";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AppSidebar } from "@/components/shell/AppSidebar";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { linksForView } from "@/lib/views";
+import { useOrgStore } from "@/stores/orgStore";
+import { Folder, Hash } from "lucide-react";
 import { useUiStore } from "@/stores/uiStore";
 
 const NO_STATS: Stats = {
@@ -24,6 +26,8 @@ const NO_STATS: Stats = {
 };
 
 const LINK_VIEWS = {
+  collections: { title: "Collection", icon: Folder, empty: "Move a link here from its card." },
+  tags: { title: "Tag", icon: Hash, empty: "Add this tag to a link from its card." },
   pinned: { title: "Pinned", icon: Pin, empty: "Pinning arrives in a later update." },
   library: { title: "Links", icon: Library, empty: "Links you save appear here." },
   favourites: { title: "Favourites", icon: Star, empty: "Marking favourites arrives in a later update." },
@@ -61,11 +65,21 @@ export default function App() {
   const [hasLoadError, setHasLoadError] = useState(false);
 
   const [stats, setStats] = useState<Stats>(NO_STATS);
-  const { activeView, searchQuery, setSearchQuery } = useUiStore();
+  const { activeView, activeCollectionId, activeTagId, searchQuery, setSearchQuery } = useUiStore();
+  const { version, linkTags, collections, tags } = useOrgStore();
   const linkView =
     activeView in LINK_VIEWS ? LINK_VIEWS[activeView as keyof typeof LINK_VIEWS] : null;
   const query = searchQuery.trim().toLowerCase();
-  const viewLinks = useMemo(() => linksForView(activeView, links), [activeView, links]);
+  const viewLinks = useMemo(() => {
+    const base = linksForView(activeView, links);
+    if (activeView === "collections") return base.filter((l) => l.collection_id === activeCollectionId);
+    if (activeView === "tags") return base.filter((l) => linkTags[l.id]?.some((t) => t.id === activeTagId));
+    return base;
+  }, [activeView, links, activeCollectionId, activeTagId, linkTags]);
+  const heading =
+    (activeView === "collections" ? collections.find((c) => c.id === activeCollectionId)?.name
+      : activeView === "tags" ? tags.find((t) => t.id === activeTagId)?.name
+      : undefined) ?? linkView?.title;
   const filteredLinks = useMemo(
     () =>
       viewLinks.filter((link) =>
@@ -79,6 +93,18 @@ export default function App() {
   const loadLinks = useCallback(async () => {
     try {
       const [nextLinks, nextStats] = await Promise.all([getLinksFromDb(), getStatsFromDb()]);
+      const [nextCollections, nextTags, pairs] = await Promise.all([
+        getCollectionsFromDb(),
+        getTagsFromDb(),
+        getAllLinkTagsFromDb(),
+      ]);
+      const tagsById = new Map(nextTags.map((tag) => [tag.id, tag]));
+      const linkTags: Record<number, Tag[]> = {};
+      for (const [linkId, tagId] of pairs) {
+        const tag = tagsById.get(tagId);
+        if (tag) (linkTags[linkId] ??= []).push(tag);
+      }
+      useOrgStore.setState({ collections: nextCollections, tags: nextTags, linkTags });
       setLinks(nextLinks);
       setStats(nextStats);
       setHasLoadError(false);
@@ -93,7 +119,7 @@ export default function App() {
 
   useEffect(() => {
     void loadLinks();
-  }, [loadLinks]);
+  }, [loadLinks, version]);
 
   const { isDownloading, ensureFeatures, cancel } = useFeatureDownload();
   // Stops Strict Mode's double effect from reporting one failure twice.
@@ -156,6 +182,7 @@ export default function App() {
         <SidebarProvider>
           <AppSidebar
             stats={stats}
+            links={links}
             isDark={isDark}
             onToggleTheme={toggleTheme}
             onNewLink={() => setIsDialogOpen(true)}
@@ -205,7 +232,7 @@ export default function App() {
                   </DialogTrigger>
                 </div>
               ) : viewLinks.length === 0 ? (
-                <EmptyState icon={linkView.icon} title={`Nothing in ${linkView.title}`} description={linkView.empty} />
+                <EmptyState icon={linkView.icon} title={`Nothing in ${heading}`} description={linkView.empty} />
               ) : filteredLinks.length === 0 ? (
                 <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4">
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
@@ -223,7 +250,7 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  <h1 className="mb-4 text-lg font-semibold tracking-tight">{linkView.title}</h1>
+                  <h1 className="mb-4 text-lg font-semibold tracking-tight">{heading}</h1>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
                     {filteredLinks.map((link) => (
                       <LinkCard

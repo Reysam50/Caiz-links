@@ -5,7 +5,7 @@ export type ActiveView =
   | "collections" | "tags" | "health" | "import" | "settings";
 
 const SEARCHABLE: ReadonlySet<ActiveView> = new Set([
-  "library", "pinned", "favourites", "recent", "visited", "archived",
+  "library", "pinned", "favourites", "recent", "visited", "archived", "collections", "tags",
 ]);
 
 interface UiState {

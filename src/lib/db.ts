@@ -69,3 +69,21 @@ export function deleteLinkFromDb(id: number, image_path: string | null): Promise
 export function refreshLinkInDb(id: number, url: string): Promise<Link> {
   return invoke<Link>("refresh_link_metadata", { id, url });
 }
+
+export interface Collection { id: number; name: string; parent_id: number | null; color: string | null; icon: string | null; sort_order: number; created_at: string }
+export interface Tag { id: number; name: string; color: string | null; created_at: string }
+export interface CollectionInput { name: string; parentId: number | null; color: string | null; icon: string | null }
+
+export const getCollectionsFromDb = () => invoke<Collection[]>("get_collections");
+export const createCollection = (input: CollectionInput) => invoke<Collection>("create_collection", { ...input });
+export const updateCollection = (id: number, input: CollectionInput) => invoke<Collection>("update_collection", { id, ...input });
+export const deleteCollection = (id: number) => invoke<void>("delete_collection", { id });
+export const getTagsFromDb = () => invoke<Tag[]>("get_tags");
+export const createTag = (name: string, color: string | null) => invoke<Tag>("create_tag", { name, color });
+export const updateTag = (id: number, name: string, color: string | null) => invoke<Tag>("update_tag", { id, name, color });
+export const deleteTag = (id: number) => invoke<void>("delete_tag", { id });
+export const getLinkTagsFromDb = (linkId: number) => invoke<Tag[]>("get_link_tags", { linkId });
+export const assignTagsToLink = (linkId: number, tagIds: number[]) => invoke<void>("assign_tags_to_link", { linkId, tagIds });
+export const moveLinkToCollection = (linkId: number, collectionId: number | null) => invoke<void>("move_link_to_collection", { linkId, collectionId });
+/** All [linkId, tagId] pairs, ordered by tag name. */
+export const getAllLinkTagsFromDb = () => invoke<[number, number][]>("get_all_link_tags");
