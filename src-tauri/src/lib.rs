@@ -1,3 +1,4 @@
+mod browser_setup;
 mod metadata;
 
 use std::path::{Component, Path};
@@ -31,14 +32,16 @@ async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
 
     Ok(rows
         .into_iter()
-        .map(|(id, url, title, description, created_at, image_path)| Link {
-            id,
-            url,
-            title,
-            description,
-            created_at,
-            image_path,
-        })
+        .map(
+            |(id, url, title, description, created_at, image_path)| Link {
+                id,
+                url,
+                title,
+                description,
+                created_at,
+                image_path,
+            },
+        )
         .collect())
 }
 
@@ -73,57 +76,154 @@ async fn link_exists(pool: &Pool<Sqlite>, url: &str) -> Result<bool, sqlx::Error
     Ok(row.is_some())
 }
 
+#[derive(Debug, Serialize)]
+struct SaveOutcome {
+    /// False when the URL was already in the library.
+    saved: bool,
+    /// True when the link was saved without using the screenshot feature.
+    offline: bool,
+}
+
+const DB_NOT_LOADED: &str = "Database is not loaded. Check plugins.sql.preload in tauri.conf.json";
+
+/// Deletes a screenshot, ignoring anything outside `screenshots/`.
+fn remove_screenshot(data_dir: &Path, relative: &str) {
+    if !is_screenshot_path(Path::new(relative)) {
+        return;
+    }
+    match std::fs::remove_file(data_dir.join(relative)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("couldn't delete screenshot: {error}");
+        }
+        _ => {}
+    }
+}
+
 #[tauri::command]
 async fn save_link(
     app: AppHandle,
     instances: State<'_, DbInstances>,
     url: String,
-    title: String,
-    description: String,
-) -> Result<bool, String> {
+) -> Result<SaveOutcome, String> {
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Only web links can be saved".into());
     }
 
-    // Skip launching Chrome for duplicates. The block releases the lock
+    // Skip loading the page for duplicates. The block releases the lock
     // so it isn't held while the page loads.
     {
         let instances = instances.0.read().await;
         // Only the SQLite driver is enabled, so `DbPool` has a single variant.
-        let DbPool::Sqlite(pool) = instances
-            .get(DB_URL)
-            .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
-        if link_exists(pool, &url).await.map_err(|error| error.to_string())? {
-            return Ok(false);
+        let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+        if link_exists(pool, &url)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            return Ok(SaveOutcome {
+                saved: false,
+                offline: false,
+            });
         }
     }
 
-    // Without a data directory, still save the link, just without metadata.
-    let (title, fetched_description, image_path) = match app.path().app_local_data_dir() {
-        Ok(dir) => {
-            metadata::fetch_or_fallback(url.clone(), title, dir.to_string_lossy().into_owned())
-                .await
-        }
-        Err(error) => {
-            eprintln!("no app data directory: {error}");
-            (title, String::new(), String::new())
-        }
-    };
-    let description = if fetched_description.is_empty() {
-        description
-    } else {
-        fetched_description
-    };
-    let image_path = Some(image_path.as_str()).filter(|path| !path.is_empty());
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    let fetched =
+        metadata::fetch_or_fallback(url.clone(), data_dir.to_string_lossy().into_owned()).await;
+    let image_path = Some(fetched.image_path.as_str()).filter(|path| !path.is_empty());
 
     let instances = instances.0.read().await;
-    let DbPool::Sqlite(pool) = instances
-        .get(DB_URL)
-        .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+    let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+    let inserted = insert_link(pool, &url, &fetched.title, &fetched.description, image_path).await;
 
-    insert_link(pool, &url, &title, &description, image_path)
+    // Don't leave an orphaned file if the row wasn't written.
+    if !matches!(inserted, Ok(true))
+        && let Some(path) = image_path
+    {
+        remove_screenshot(&data_dir, path);
+    }
+
+    Ok(SaveOutcome {
+        saved: inserted.map_err(|error| error.to_string())?,
+        offline: fetched.offline,
+    })
+}
+
+#[tauri::command]
+async fn refresh_link_metadata(
+    app: AppHandle,
+    instances: State<'_, DbInstances>,
+    id: i64,
+    url: String,
+) -> Result<Link, String> {
+    // Only refresh a URL that really belongs to this row.
+    let previous_image: Option<String> = {
+        let instances = instances.0.read().await;
+        let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+        let row: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT image_path FROM links WHERE id = $1 AND url = $2")
+                .bind(id)
+                .bind(&url)
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| error.to_string())?;
+        row.ok_or("That link no longer exists")?.0
+    };
+
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    // No fallback here: a failed refresh must leave the saved data untouched.
+    let (title, description, image_path) =
+        metadata::fetch_metadata(&url, &data_dir.to_string_lossy())
+            .await
+            .inspect_err(|error| eprintln!("refresh failed: {error}"))?;
+
+    let updated: Result<Option<(String, String, String)>, String> = async {
+        let instances = instances.0.read().await;
+        let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
+        sqlx::query_as(
+            "UPDATE links
+             SET title = COALESCE(NULLIF($1, ''), title),
+                 description = COALESCE(NULLIF($2, ''), description),
+                 image_path = $3
+             WHERE id = $4
+             RETURNING COALESCE(title, ''), COALESCE(description, ''), created_at",
+        )
+        .bind(&title)
+        .bind(&description)
+        .bind(&image_path)
+        .bind(id)
+        .fetch_optional(pool)
         .await
         .map_err(|error| error.to_string())
+    }
+    .await;
+
+    match updated {
+        Ok(Some((title, description, created_at))) => {
+            if let Some(old) = previous_image {
+                remove_screenshot(&data_dir, &old);
+            }
+            Ok(Link {
+                id,
+                url,
+                title,
+                description,
+                created_at,
+                image_path: Some(image_path),
+            })
+        }
+        other => {
+            remove_screenshot(&data_dir, &image_path);
+            Err(other
+                .err()
+                .unwrap_or_else(|| "That link no longer exists".into()))
+        }
+    }
 }
 
 #[tauri::command]
@@ -141,7 +241,9 @@ async fn get_links(instances: State<'_, DbInstances>) -> Result<Vec<Link>, Strin
 fn is_screenshot_path(path: &Path) -> bool {
     path.starts_with("screenshots")
         && path.extension().is_some_and(|extension| extension == "png")
-        && path.components().all(|part| matches!(part, Component::Normal(_)))
+        && path
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
 }
 
 #[tauri::command]
@@ -164,41 +266,37 @@ async fn delete_link(
     }
 
     // The link is already gone, so file cleanup problems are only logged.
-    let Some(relative) = image_path.filter(|path| is_screenshot_path(Path::new(path))) else {
-        return Ok(());
-    };
-    match app.path().app_local_data_dir() {
-        Ok(dir) => match std::fs::remove_file(dir.join(relative)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                eprintln!("couldn't delete screenshot: {error}");
-            }
-            _ => {}
-        },
-        Err(error) => eprintln!("no app data directory: {error}"),
+    if let Some(relative) = image_path {
+        match app.path().app_local_data_dir() {
+            Ok(dir) => remove_screenshot(&dir, &relative),
+            Err(error) => eprintln!("no app data directory: {error}"),
+        }
     }
     Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let migrations = vec![Migration {
-        version: 1,
-        description: "create links table",
-        sql: "CREATE TABLE IF NOT EXISTS links (
+    let migrations = vec![
+        Migration {
+            version: 1,
+            description: "create links table",
+            sql: "CREATE TABLE IF NOT EXISTS links (
             id INTEGER PRIMARY KEY,
             url TEXT NOT NULL UNIQUE,
             title TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );",
-        kind: MigrationKind::Up,
-    },
-    Migration {
-        version: 2,
-        description: "add link image path",
-        sql: "ALTER TABLE links ADD COLUMN image_path TEXT;",
-        kind: MigrationKind::Up,
-    }];
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "add link image path",
+            sql: "ALTER TABLE links ADD COLUMN image_path TEXT;",
+            kind: MigrationKind::Up,
+        },
+    ];
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -207,7 +305,16 @@ pub fn run() {
                 .add_migrations(DB_URL, migrations)
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![save_link, get_links, delete_link])
+        .manage(browser_setup::DownloadState::default())
+        .invoke_handler(tauri::generate_handler![
+            save_link,
+            get_links,
+            delete_link,
+            refresh_link_metadata,
+            browser_setup::check_browser,
+            browser_setup::download_browser,
+            browser_setup::cancel_browser_download
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

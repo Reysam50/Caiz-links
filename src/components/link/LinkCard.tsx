@@ -2,21 +2,27 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { appLocalDataDir, join } from "@tauri-apps/api/path";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { motion, useReducedMotion } from "framer-motion";
-import { ExternalLink, Link2, Trash2 } from "lucide-react";
+import { ExternalLink, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { deleteLinkFromDb, type Link } from "@/lib/db";
+import { deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
+import { cn } from "@/lib/utils";
 
 interface LinkCardProps {
   link: Link;
   /** Called after the link is removed from the database. */
   onDelete: () => void;
+  /** Called with the updated row after a successful refresh. */
+  onRefreshed: (link: Link) => void;
+  /** Resolves to whether screenshots can be taken, downloading if needed. */
+  ensureFeatures: () => Promise<boolean>;
 }
 
-export function LinkCard({ link, onDelete }: LinkCardProps) {
+export function LinkCard({ link, onDelete, onRefreshed, ensureFeatures }: LinkCardProps) {
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const reduceMotion = useReducedMotion();
   const title = link.title || link.url;
@@ -54,12 +60,29 @@ export function LinkCard({ link, onDelete }: LinkCardProps) {
     }
   };
 
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      if (!(await ensureFeatures())) {
+        toast.error("Couldn't refresh screenshot");
+        return;
+      }
+      onRefreshed(await refreshLinkInDb(link.id, link.url));
+      toast.success("Screenshot updated");
+    } catch (error) {
+      console.error("Failed to refresh link", error);
+      toast.error("Couldn't refresh screenshot");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const handleOpen = async () => {
     try {
       await openUrl(link.url);
     } catch (error) {
       console.error("Failed to open link", error);
-      toast.error("Couldn't open the link in your browser.");
+      toast.error("Couldn't open the link.");
     }
   };
 
@@ -96,8 +119,25 @@ export function LinkCard({ link, onDelete }: LinkCardProps) {
       <Button
         variant="ghost"
         size="icon"
+        onClick={() => void handleRefresh()}
+        disabled={isRefreshing || isDeleting}
+        aria-busy={isRefreshing}
+        aria-label={`Refresh screenshot for ${title}`}
+        className={cn(
+          "opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:ring-2 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+          isRefreshing && "opacity-100"
+        )}
+      >
+        <RefreshCw
+          className={cn("size-4", isRefreshing && "animate-spin motion-reduce:animate-none")}
+          aria-hidden="true"
+        />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         onClick={handleOpen}
-        aria-label={`Open ${title} in your browser`}
+        aria-label={`Open ${title}`}
       >
         <ExternalLink className="size-4" aria-hidden="true" />
       </Button>
@@ -106,7 +146,7 @@ export function LinkCard({ link, onDelete }: LinkCardProps) {
           <Button
             variant="ghost"
             size="icon"
-            disabled={isDeleting}
+            disabled={isDeleting || isRefreshing}
             aria-label={`Delete ${title}`}
             className="opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
           >

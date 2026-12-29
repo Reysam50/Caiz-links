@@ -1,15 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/**
- * Saves a link through the Rust `save_link` command.
- * Resolves to `false` if the URL is already in the library.
- */
-export function saveLinkToDb(
-  url: string,
-  title: string,
-  description: string
-): Promise<boolean> {
-  return invoke<boolean>("save_link", { url, title, description });
+export interface SaveOutcome {
+  /** False when the URL was already in the library. */
+  saved: boolean;
+  /** True when the link was saved without using the screenshot feature. */
+  offline: boolean;
+}
+
+/** Saves a link through the Rust `save_link` command. */
+export function saveLinkToDb(url: string): Promise<SaveOutcome> {
+  return invoke<SaveOutcome>("save_link", { url });
 }
 
 export interface Link {
@@ -31,4 +31,9 @@ export function getLinksFromDb(): Promise<Link[]> {
 export function deleteLinkFromDb(id: number, image_path: string | null): Promise<void> {
   // Tauri maps camelCase keys to the command's snake_case parameters.
   return invoke<void>("delete_link", { id, imagePath: image_path });
+}
+
+/** Fetches the title, description and screenshot again. */
+export function refreshLinkInDb(id: number, url: string): Promise<Link> {
+  return invoke<Link>("refresh_link_metadata", { id, url });
 }

@@ -63,12 +63,16 @@ function QuickAddForm({
 
     setIsSaving(true);
     try {
-      const isNew = await saveLinkToDb(url.href, url.hostname, "");
-      if (isNew) {
-        toast.success("Link saved");
-        onSaved();
-      } else {
+      const { saved, offline } = await saveLinkToDb(url.href);
+      if (!saved) {
         toast.info("That link is already in your library");
+      } else {
+        if (offline) {
+          toast.info("Saved in offline mode. You can refresh the screenshot later.");
+        } else {
+          toast.success("Link saved");
+        }
+        onSaved();
       }
       // The user may have closed the dialog while the page was loading.
       if (isMounted.current) onOpenChange(false);

@@ -32,9 +32,11 @@ import {
   Sun,
   Tags,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkCard } from "@/components/link/LinkCard";
+import { DownloadProgress } from "@/components/setup/DownloadProgress";
+import { useFeatureDownload } from "@/hooks/use-feature-download";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getLinksFromDb, type Link } from "@/lib/db";
 
@@ -88,6 +90,22 @@ export default function App() {
     void loadLinks();
   }, [loadLinks]);
 
+  const { isDownloading, ensureFeatures, cancel } = useFeatureDownload();
+  // Stops Strict Mode's double effect from reporting one failure twice.
+  const hasCheckedFeatures = useRef(false);
+
+  useEffect(() => {
+    if (hasCheckedFeatures.current) return;
+    hasCheckedFeatures.current = true;
+    void ensureFeatures();
+  }, [ensureFeatures]);
+
+  const handleRefreshed = useCallback((updated: Link) => {
+    setLinks((current) =>
+      current.map((link) => (link.id === updated.id ? updated : link))
+    );
+  }, []);
+
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -104,6 +122,7 @@ export default function App() {
           className: "!border-border !bg-popover !text-popover-foreground",
         }}
       />
+      <DownloadProgress open={isDownloading} onCancel={cancel} />
       <QuickAddDialog
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
@@ -279,7 +298,13 @@ export default function App() {
                   <h1 className="mb-4 text-lg font-semibold tracking-tight">Library</h1>
                   <ul className="grid gap-3 xl:grid-cols-2">
                     {filteredLinks.map((link) => (
-                      <LinkCard key={link.id} link={link} onDelete={loadLinks} />
+                      <LinkCard
+                        key={link.id}
+                        link={link}
+                        onDelete={loadLinks}
+                        onRefreshed={handleRefreshed}
+                        ensureFeatures={ensureFeatures}
+                      />
                     ))}
                   </ul>
                 </>
