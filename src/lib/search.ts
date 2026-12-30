@@ -1,4 +1,5 @@
 import Fuse from "fuse.js";
+import { displayDescription, displayTitle } from "@/lib/display";
 import type { Collection, Link, Tag } from "@/lib/db";
 import type { FilterStatus, SortBy, SortDir } from "@/stores/uiStore";
 
@@ -25,9 +26,9 @@ export function filterAndSortLinks(
     const names = new Map(collections.map((c) => [c.id, c.name]));
     const records = links.map((link) => ({
       link,
-      title: link.title,
+      title: displayTitle(link),
       url: link.url,
-      description: link.description,
+      description: displayDescription(link),
       tags: (linkTags[link.id] ?? []).map((t) => t.name).join(" "),
       collection: names.get(link.collection_id ?? -1) ?? "",
     }));
@@ -44,7 +45,7 @@ export function filterAndSortLinks(
   const { filterStatus, filterCollectionId, filterFavorites, filterPinned } = filters;
   const direction = sort.sortDir === "asc" ? 1 : -1;
   const key = (link: Link) =>
-    sort.sortBy === "title" ? link.title || link.url : (link[sort.sortBy] as string) ?? "";
+    sort.sortBy === "title" ? displayTitle(link) : (link[sort.sortBy] as string) ?? "";
 
   return result
     .filter(

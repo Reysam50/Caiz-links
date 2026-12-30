@@ -1,10 +1,11 @@
 import { LinkActions, type LinkItemProps } from "@/components/link/LinkActions";
+import { displayTitle } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 export function LinkCompactRow(props: LinkItemProps) {
   const { link, onOpen } = props;
-  const title = link.title || link.url;
-  const dot = link.status === "working" ? "bg-primary" : link.status === "broken" ? "bg-destructive" : "bg-muted-foreground";
+  const title = displayTitle(link);
+  const dot = link.status === "working" ? "bg-primary" : link.status === "redirected" ? "bg-amber-500" : link.status === "broken" ? "bg-destructive" : "bg-muted-foreground";
 
   return (
     <li className="group flex items-center gap-2 border-b px-2 hover:bg-muted">

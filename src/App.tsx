@@ -32,12 +32,12 @@ const NO_STATS: Stats = {
 const LINK_VIEWS = {
   collections: { title: "Collection", icon: Folder, empty: "Move a link here from its card." },
   tags: { title: "Tag", icon: Hash, empty: "Add this tag to a link from its card." },
-  pinned: { title: "Pinned", icon: Pin, empty: "Pinning arrives in a later update." },
+  pinned: { title: "Pinned", icon: Pin, empty: "Pin a link and it appears here." },
   library: { title: "Links", icon: Library, empty: "Links you save appear here." },
-  favourites: { title: "Favourites", icon: Star, empty: "Marking favourites arrives in a later update." },
+  favourites: { title: "Favourites", icon: Star, empty: "Star a link and it appears here." },
   recent: { title: "Recently Added", icon: Clock, empty: "Links you save appear here." },
   visited: { title: "Recently Visited", icon: History, empty: "Open a link and it appears here." },
-  archived: { title: "Archived", icon: Archive, empty: "Archiving arrives in a later update." },
+  archived: { title: "Archived", icon: Archive, empty: "Links you archive appear here." },
 };
 
 /** Only needed when the sidebar, and its own toggle, are out of sight. */

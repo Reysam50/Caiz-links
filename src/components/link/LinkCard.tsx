@@ -6,7 +6,9 @@ import { LinkActions } from "@/components/link/LinkActions";
 import { Dot } from "@/components/shared/pickers";
 import { useOrgStore } from "@/stores/orgStore";
 import type { Link } from "@/lib/db";
-import { useLinkImage } from "@/hooks/use-link-image";
+import { LinkHealthBadge } from "@/components/link/LinkHealthBadge";
+import { LinkToggles } from "@/components/link/LinkToggles";
+import { displayDescription, displayTitle, useDisplayImage } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 interface LinkCardProps {
@@ -25,9 +27,9 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
   const reduceMotion = useReducedMotion();
   const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
   const collection = useOrgStore((s) => s.collections.find((c) => c.id === link.collection_id));
-  const title = link.title || link.url;
+  const title = displayTitle(link);
 
-  const [imageSrc, setImageSrc] = useLinkImage(link.image_path);
+  const [imageSrc, onImageError] = useDisplayImage(link);
 
   // Set for a moment after a click, to confirm the link is opening.
   const [click, setClick] = useState<{ x: number; y: number; id: number } | null>(null);
@@ -72,7 +74,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
             src={imageSrc}
             alt=""
             loading="lazy"
-            onError={() => setImageSrc(null)}
+            onError={onImageError}
             className="absolute inset-0 size-full object-contain"
           />
         )}
@@ -84,7 +86,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           <Link2 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{host}</span>
         </p>
-        {link.description && <p className="line-clamp-2 text-xs text-muted-foreground">{link.description}</p>}
+        {displayDescription(link) && <p className="line-clamp-2 text-xs text-muted-foreground">{displayDescription(link)}</p>}
         {tags.length > 0 && (
           <ul aria-label="Tags" className="flex flex-wrap gap-1 text-xs">
             {tags.slice(0, 3).map((t) => <li key={t.id} className="flex items-center gap-1 rounded-full bg-muted px-2"><Dot color={t.color} />{t.name}</li>)}
@@ -93,7 +95,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
         )}
       </div>
       <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <Folder className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{collection?.name ?? "Unsorted"}</span>
         </span>
@@ -101,6 +103,8 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           <Calendar className="size-3" aria-hidden="true" />
           {saved}
         </span>
+        <LinkToggles link={link} />
+        {link.status !== "unchecked" && <LinkHealthBadge status={link.status} lastCheckedAt={link.last_checked_at} />}
       </div>
 
       <button

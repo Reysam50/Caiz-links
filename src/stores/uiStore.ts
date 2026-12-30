@@ -7,7 +7,7 @@ export type ActiveView =
 export type ViewMode = "grid" | "list" | "compact";
 export type SortBy = "created_at" | "title" | "last_visited_at";
 export type SortDir = "asc" | "desc";
-export type FilterStatus = "working" | "broken" | "unchecked";
+export type FilterStatus = "working" | "redirected" | "broken" | "unchecked";
 
 const NO_FILTERS = { filterStatus: null, filterCollectionId: null, filterFavorites: false, filterPinned: false };
 

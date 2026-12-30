@@ -94,7 +94,7 @@ export function Dashboard({ links, stats, actions }: DashboardProps) {
       </dl>
 
       <Row title="Recent Links" icon={Clock} view="recent" links={linksForView("library", links)} empty="Links you save appear here, newest first." actions={actions} />
-      <Row title="Favourites" icon={Star} view="favourites" links={linksForView("favourites", links)} empty="Marking favourites arrives in a later update." actions={actions} />
+      <Row title="Favourites" icon={Star} view="favourites" links={linksForView("favourites", links)} empty="Star a link and it appears here." actions={actions} />
     </div>
   );
 }

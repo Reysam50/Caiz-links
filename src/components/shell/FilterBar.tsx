@@ -47,6 +47,7 @@ const SORTS: (Option & { by: SortBy; dir: SortDir })[] = [
 const STATUSES: (Option & { value: FilterStatus | "all" })[] = [
   { value: "all", label: "Any status" },
   { value: "working", label: "Working" },
+  { value: "redirected", label: "Redirected" },
   { value: "broken", label: "Broken" },
   { value: "unchecked", label: "Unchecked" },
 ];

@@ -427,6 +427,65 @@ async fn move_link_to_collection(db: State<'_, DbInstances>, link_id: i64, colle
         .execute(&pool(&db).await?).await.map(|_| ()).map_err(text)
 }
 
+fn optional(value: Option<String>) -> Option<String> {
+    value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+fn is_web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+#[tauri::command]
+async fn update_link(db: State<'_, DbInstances>, id: i64, custom_title: Option<String>, custom_description: Option<String>, custom_image: Option<String>, notes: String) -> Result<Link, String> {
+    let image = optional(custom_image);
+    if image.as_deref().is_some_and(|url| !is_web(url)) {
+        return Err("Image URL must start with http:// or https://".into());
+    }
+    sqlx::query_as("UPDATE links SET custom_title = $1, custom_description = $2, custom_image = $3, notes = $4 WHERE id = $5 RETURNING *")
+        .bind(optional(custom_title)).bind(optional(custom_description)).bind(image).bind(notes).bind(id)
+        .fetch_one(&pool(&db).await?).await.map_err(text)
+}
+async fn flip(db: State<'_, DbInstances>, id: i64, sql: &'static str) -> Result<bool, String> {
+    let (value,): (bool,) = sqlx::query_as(sql).bind(id).fetch_one(&pool(&db).await?).await.map_err(text)?;
+    Ok(value)
+}
+#[tauri::command]
+async fn toggle_favorite(db: State<'_, DbInstances>, id: i64) -> Result<bool, String> {
+    flip(db, id, "UPDATE links SET is_favorite = NOT is_favorite WHERE id = $1 RETURNING is_favorite").await
+}
+#[tauri::command]
+async fn toggle_pinned(db: State<'_, DbInstances>, id: i64) -> Result<bool, String> {
+    flip(db, id, "UPDATE links SET is_pinned = NOT is_pinned WHERE id = $1 RETURNING is_pinned").await
+}
+#[tauri::command]
+async fn toggle_archived(db: State<'_, DbInstances>, id: i64) -> Result<bool, String> {
+    flip(db, id, "UPDATE links SET is_archived = NOT is_archived WHERE id = $1 RETURNING is_archived").await
+}
+#[tauri::command]
+async fn check_link_health(db: State<'_, DbInstances>, id: i64, url: String) -> Result<Link, String> {
+    if !is_web(&url) {
+        return Err("Only web links can be checked".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Mozilla/5.0 (compatible; Caiz-links)")
+        .build()
+        .map_err(|error| error.to_string())?;
+    let mut response = client.head(&url).send().await;
+    // Some servers refuse HEAD, so ask again with GET before judging.
+    if matches!(&response, Ok(r) if matches!(r.status().as_u16(), 405 | 501)) {
+        response = client.get(&url).send().await;
+    }
+    let code = response.ok().map(|r| i64::from(r.status().as_u16()));
+    let status = match code {
+        Some(200..=299) => "working",
+        Some(300..=399) => "redirected",
+        _ => "broken",
+    };
+    sqlx::query_as("UPDATE links SET status = $1, http_status = $2, last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = $3 AND url = $4 RETURNING *")
+        .bind(status).bind(code).bind(id).bind(&url)
+        .fetch_one(&pool(&db).await?).await.map_err(text)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = vec![
@@ -503,6 +562,11 @@ pub fn run() {
             delete_tag,
             get_link_tags,
             get_all_link_tags,
+            update_link,
+            toggle_favorite,
+            toggle_pinned,
+            toggle_archived,
+            check_link_health,
             assign_tags_to_link,
             move_link_to_collection,
             refresh_link_metadata,

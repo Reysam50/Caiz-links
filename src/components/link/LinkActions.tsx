@@ -1,10 +1,13 @@
-import { RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useState } from "react";
 import { toast } from "sonner";
 import { LinkOrganise } from "@/components/link/LinkOrganise";
 import { Button } from "@/components/ui/button";
-import { deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
+import { LinkEditDialog } from "@/components/link/LinkEditDialog";
+import { displayTitle } from "@/lib/display";
+import { useOrgStore } from "@/stores/orgStore";
+import { checkLinkHealth, deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
 export interface LinkItemProps {
@@ -20,7 +23,26 @@ type Props = Omit<LinkItemProps, "onOpen"> & { className?: string };
 export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, className }: Props) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const title = link.title || link.url;
+  const title = displayTitle(link);
+  const reload = useOrgStore((s) => s.refresh);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+
+  const handleCheck = async () => {
+    setIsChecking(true);
+    try {
+      const checked = await checkLinkHealth(link.id, link.url);
+      const code = checked.http_status ? ` (${checked.http_status})` : "";
+      const report = checked.status === "broken" ? toast.error : toast.success;
+      report(`Link is ${checked.status}${code}`);
+      reload();
+    } catch (error) {
+      console.error("Failed to check link", error);
+      toast.error("Couldn't check the link.");
+    } finally {
+      setIsChecking(false);
+    }
+  };
   const action =
     "bg-popover/90 text-popover-foreground focus-visible:ring-2";
 
@@ -61,6 +83,13 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
         className
       )}
     >
+        <Button variant="ghost" size="icon-sm" className={action} aria-label={`Edit ${title}`} onClick={() => setIsEditing(true)}>
+          <Pencil aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" size="icon-sm" className={action} aria-label={`Check health of ${title}`} aria-busy={isChecking} disabled={isChecking} onClick={() => void handleCheck()}>
+          <Activity aria-hidden="true" className={cn(isChecking && "animate-pulse motion-reduce:animate-none")} />
+        </Button>
+        {isEditing && <LinkEditDialog link={link} open onOpenChange={setIsEditing} onSaved={() => { toast.success("Link updated"); reload(); }} />}
         <Button
           variant="ghost"
           size="icon-sm"

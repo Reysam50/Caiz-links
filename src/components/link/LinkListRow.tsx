@@ -1,20 +1,21 @@
 import { Link2 } from "lucide-react";
 import { LinkActions, type LinkItemProps } from "@/components/link/LinkActions";
 import { Dot } from "@/components/shared/pickers";
-import { useLinkImage } from "@/hooks/use-link-image";
+import { LinkToggles } from "@/components/link/LinkToggles";
+import { displayTitle, useDisplayImage } from "@/lib/display";
 import { useOrgStore } from "@/stores/orgStore";
 
 export function LinkListRow(props: LinkItemProps) {
   const { link, onOpen } = props;
-  const [imageSrc, setImageSrc] = useLinkImage(link.image_path);
+  const [imageSrc, onImageError] = useDisplayImage(link);
   const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
-  const title = link.title || link.url;
+  const title = displayTitle(link);
 
   return (
     <li className="group flex items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground hover:border-ring">
       <button type="button" onClick={() => onOpen(link)} aria-label={`Open ${title}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex aspect-video w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-muted">
-          {imageSrc ? <img src={imageSrc} alt="" loading="lazy" onError={() => setImageSrc(null)} className="size-full object-cover" />
+          {imageSrc ? <img src={imageSrc} alt="" loading="lazy" onError={onImageError} className="size-full object-cover" />
             : <Link2 className="size-3 text-muted-foreground" aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1">
@@ -26,7 +27,10 @@ export function LinkListRow(props: LinkItemProps) {
           {tags.length > 3 && <span className="text-muted-foreground">+{tags.length - 3}</span>}
         </span>
       </button>
-      <LinkActions {...props} className="opacity-0" />
+      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <LinkToggles link={link} />
+        <LinkActions {...props} />
+      </div>
     </li>
   );
 }

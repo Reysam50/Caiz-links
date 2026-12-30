@@ -87,3 +87,10 @@ export const assignTagsToLink = (linkId: number, tagIds: number[]) => invoke<voi
 export const moveLinkToCollection = (linkId: number, collectionId: number | null) => invoke<void>("move_link_to_collection", { linkId, collectionId });
 /** All [linkId, tagId] pairs, ordered by tag name. */
 export const getAllLinkTagsFromDb = () => invoke<[number, number][]>("get_all_link_tags");
+
+export const updateLink = (id: number, custom_title: string | null, custom_description: string | null, custom_image: string | null, notes: string) =>
+  invoke<Link>("update_link", { id, customTitle: custom_title, customDescription: custom_description, customImage: custom_image, notes });
+export const toggleFavorite = (id: number) => invoke<boolean>("toggle_favorite", { id });
+export const togglePinned = (id: number) => invoke<boolean>("toggle_pinned", { id });
+export const toggleArchived = (id: number) => invoke<boolean>("toggle_archived", { id });
+export const checkLinkHealth = (id: number, url: string) => invoke<Link>("check_link_health", { id, url });
