@@ -16,6 +16,8 @@ export function linksForView(view: string, links: Link[]): Link[] {
       return active
         .filter((link) => link.last_visited_at)
         .sort((a, b) => (b.last_visited_at ?? "").localeCompare(a.last_visited_at ?? ""));
+    case "broken":
+      return active.filter((link) => link.status === "broken");
     case "archived":
       return links.filter((link) => link.is_archived);
     default:

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 export type ActiveView =
-  | "dashboard" | "library" | "pinned" | "favourites" | "recent" | "visited" | "archived"
+  | "dashboard" | "library" | "pinned" | "favourites" | "recent" | "visited" | "archived" | "broken"
   | "collections" | "tags" | "health" | "import" | "settings" | "smart";
 
 export type ViewMode = "grid" | "list" | "compact";

@@ -1,11 +1,13 @@
-import { ChevronRight, Clock, Folder, Hash, House, LayoutGrid, Link2, Pencil, Pin, Star, Archive, type LucideIcon } from "lucide-react";
+import { ChevronRight, Clock, Folder, Hash, House, LayoutGrid, Link2, List, Pencil, Pin, Rows3, Star, Archive, type LucideIcon } from "lucide-react";
+import { useUiStore, type ViewMode } from "@/stores/uiStore";
 
 import { LinkCard } from "@/components/link/LinkCard";
+import { LinkListRow } from "@/components/link/LinkListRow";
+import { LinkCompactRow } from "@/components/link/LinkCompactRow";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { Button } from "@/components/ui/button";
 import type { Link, Stats } from "@/lib/db";
 import { linksForView } from "@/lib/views";
-import { useUiStore, type ActiveView } from "@/stores/uiStore";
 
 export interface CardActions {
   onDelete: () => void;
@@ -23,7 +25,7 @@ interface DashboardProps {
 interface RowProps {
   title: string;
   icon: LucideIcon;
-  view: ActiveView;
+  view: string;
   links: Link[];
   empty: string;
   actions: CardActions;
@@ -31,6 +33,9 @@ interface RowProps {
 
 function Row({ title, icon: Icon, view, links, empty, actions }: RowProps) {
   const setView = useUiStore((state) => state.setView);
+  const viewMode = useUiStore((s) => s.viewMode);
+  const Item = viewMode === "list" ? LinkListRow : viewMode === "compact" ? LinkCompactRow : LinkCard;
+
   return (
     <section aria-label={title} className="space-y-2">
       <div className="flex items-center justify-between">
@@ -38,7 +43,7 @@ function Row({ title, icon: Icon, view, links, empty, actions }: RowProps) {
           <Icon className="size-4 text-primary" aria-hidden="true" />
           {title}
         </h2>
-        <Button variant="ghost" size="sm" className="focus-visible:ring-2" onClick={() => setView(view)} aria-label={`View all ${title}`}>
+        <Button variant="ghost" size="sm" className="focus-visible:ring-2" onClick={() => setView(view as any)} aria-label={`View all ${title}`}>
           View All
           <ChevronRight aria-hidden="true" />
         </Button>
@@ -46,9 +51,9 @@ function Row({ title, icon: Icon, view, links, empty, actions }: RowProps) {
       {links.length === 0 ? (
         <EmptyState icon={Icon} title="Nothing here yet" description={empty} />
       ) : (
-        <ul className="flex gap-2 overflow-x-auto pb-2">
+        <ul className={viewMode === "grid" ? "flex gap-2 overflow-x-auto pb-2" : "flex flex-col gap-1"}>
           {links.slice(0, 10).map((link) => (
-            <LinkCard key={link.id} link={link} className="w-80 shrink-0" {...actions} />
+            <Item key={link.id} link={link} className={viewMode === "grid" ? "w-80 shrink-0" : "w-full"} {...actions} />
           ))}
         </ul>
       )}
@@ -65,6 +70,14 @@ export function Dashboard({ links, stats, actions }: DashboardProps) {
     { label: "Archived", value: stats.archived, icon: Archive },
   ];
 
+  const viewMode = useUiStore((s) => s.viewMode);
+  const setViewMode = useUiStore((s) => s.setViewMode);
+
+  const cycleView = () => {
+    const next: ViewMode = viewMode === "grid" ? "list" : viewMode === "list" ? "compact" : "grid";
+    setViewMode(next);
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
@@ -73,12 +86,8 @@ export function Dashboard({ links, stats, actions }: DashboardProps) {
           Dashboard
         </h1>
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" disabled title="Coming in a later update">
-            <Pencil aria-hidden="true" />
-            Edit Layout
-          </Button>
-          <Button variant="ghost" size="icon-sm" disabled aria-label="Change dashboard view (coming later)">
-            <LayoutGrid aria-hidden="true" />
+          <Button variant="ghost" size="icon-sm" aria-label={`Current view: ${viewMode}. Click to change.`} onClick={cycleView}>
+            {viewMode === "grid" ? <LayoutGrid aria-hidden="true" /> : viewMode === "list" ? <List aria-hidden="true" /> : <Rows3 aria-hidden="true" />}
           </Button>
         </div>
       </div>

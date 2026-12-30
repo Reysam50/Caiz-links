@@ -1,6 +1,7 @@
 mod browser_setup;
 mod extras;
 mod metadata;
+mod polish;
 
 use std::path::{Component, Path};
 
@@ -9,7 +10,6 @@ use sqlx::{Pool, Sqlite};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
-/// Must match `plugins.sql.preload` in tauri.conf.json.
 const DB_URL: &str = "sqlite:caiz-links.db";
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -34,6 +34,7 @@ pub struct Link {
     pub custom_title: Option<String>,
     pub custom_description: Option<String>,
     pub custom_image: Option<String>,
+    pub reminder_at: Option<String>,
 }
 
 async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
@@ -42,7 +43,6 @@ async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
         .await
 }
 
-/// Returns `false` when the URL is already in the library.
 async fn insert_link(
     pool: &Pool<Sqlite>,
     url: &str,
@@ -75,15 +75,12 @@ async fn link_exists(pool: &Pool<Sqlite>, url: &str) -> Result<bool, sqlx::Error
 
 #[derive(Debug, Serialize)]
 struct SaveOutcome {
-    /// False when the URL was already in the library.
     saved: bool,
-    /// True when the link was saved without using the screenshot feature.
     offline: bool,
 }
 
 const DB_NOT_LOADED: &str = "Database is not loaded. Check plugins.sql.preload in tauri.conf.json";
 
-/// Deletes a screenshot, ignoring anything outside `screenshots/`.
 fn remove_screenshot(data_dir: &Path, relative: &str) {
     if !is_screenshot_path(Path::new(relative)) {
         return;
@@ -106,11 +103,8 @@ async fn save_link(
         return Err("Only web links can be saved".into());
     }
 
-    // Skip loading the page for duplicates. The block releases the lock
-    // so it isn't held while the page loads.
     {
         let instances = instances.0.read().await;
-        // Only the SQLite driver is enabled, so `DbPool` has a single variant.
         let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
         if link_exists(pool, &url)
             .await
@@ -135,7 +129,6 @@ async fn save_link(
     let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
     let inserted = insert_link(pool, &url, &fetched.title, &fetched.description, image_path).await;
 
-    // Don't leave an orphaned file if the row wasn't written.
     if !matches!(inserted, Ok(true))
         && let Some(path) = image_path
     {
@@ -155,7 +148,6 @@ async fn refresh_link_metadata(
     id: i64,
     url: String,
 ) -> Result<Link, String> {
-    // Only refresh a URL that really belongs to this row.
     let previous_image: Option<String> = {
         let instances = instances.0.read().await;
         let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
@@ -173,7 +165,6 @@ async fn refresh_link_metadata(
         .path()
         .app_local_data_dir()
         .map_err(|error| error.to_string())?;
-    // No fallback here: a failed refresh must leave the saved data untouched.
     let (title, description, image_path) =
         metadata::fetch_metadata(&url, &data_dir.to_string_lossy())
             .await
@@ -226,8 +217,6 @@ async fn get_links(instances: State<'_, DbInstances>) -> Result<Vec<Link>, Strin
     select_links(pool).await.map_err(|error| error.to_string())
 }
 
-/// True only for a plain relative path inside `screenshots/`, so a bad value
-/// from the webview can't delete anything else.
 fn is_screenshot_path(path: &Path) -> bool {
     path.starts_with("screenshots")
         && path.extension().is_some_and(|extension| extension == "png")
@@ -248,7 +237,6 @@ async fn delete_link(
         let DbPool::Sqlite(pool) = instances
             .get(DB_URL)
             .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
-        // No foreign keys exist, so tag links are removed here.
         sqlx::query("DELETE FROM link_tags WHERE link_id = $1")
             .bind(id)
             .execute(pool)
@@ -261,7 +249,6 @@ async fn delete_link(
             .map_err(|error| error.to_string())?;
     }
 
-    // The link is already gone, so file cleanup problems are only logged.
     if let Some(relative) = image_path {
         match app.path().app_local_data_dir() {
             Ok(dir) => remove_screenshot(&dir, &relative),
@@ -335,7 +322,6 @@ fn clean(name: &str) -> Result<&str, String> {
 async fn all_collections(p: &Pool<Sqlite>) -> Result<Vec<Collection>, String> {
     sqlx::query_as("SELECT * FROM collections ORDER BY sort_order, name").fetch_all(p).await.map_err(text)
 }
-/// `root` followed by every collection nested under it.
 fn subtree(all: &[Collection], root: i64) -> Vec<i64> {
     let mut ids = vec![root];
     let mut i = 0;
@@ -407,7 +393,6 @@ async fn get_link_tags(db: State<'_, DbInstances>, link_id: i64) -> Result<Vec<T
     sqlx::query_as("SELECT t.* FROM tags t JOIN link_tags lt ON lt.tag_id = t.id WHERE lt.link_id = $1 ORDER BY t.name")
         .bind(link_id).fetch_all(&pool(&db).await?).await.map_err(text)
 }
-/// Every (link_id, tag_id) pair in one query, ordered by tag name.
 #[tauri::command]
 async fn get_all_link_tags(db: State<'_, DbInstances>) -> Result<Vec<(i64, i64)>, String> {
     sqlx::query_as("SELECT lt.link_id, lt.tag_id FROM link_tags lt JOIN tags t ON t.id = lt.tag_id ORDER BY t.name")
@@ -462,7 +447,11 @@ async fn toggle_archived(db: State<'_, DbInstances>, id: i64) -> Result<bool, St
 }
 #[tauri::command]
 async fn check_link_health(db: State<'_, DbInstances>, id: i64, url: String) -> Result<Link, String> {
-    if !is_web(&url) {
+    check_health(&pool(&db).await?, id, &url).await
+}
+
+async fn check_health(p: &Pool<Sqlite>, id: i64, url: &str) -> Result<Link, String> {
+    if !is_web(url) {
         return Err("Only web links can be checked".into());
     }
     let client = reqwest::Client::builder()
@@ -471,10 +460,9 @@ async fn check_link_health(db: State<'_, DbInstances>, id: i64, url: String) -> 
         .user_agent("Mozilla/5.0 (compatible; Caiz-links)")
         .build()
         .map_err(|error| error.to_string())?;
-    let mut response = client.head(&url).send().await;
-    // Some servers refuse HEAD, so ask again with GET before judging.
+    let mut response = client.head(url).send().await;
     if matches!(&response, Ok(r) if matches!(r.status().as_u16(), 405 | 501)) {
-        response = client.get(&url).send().await;
+        response = client.get(url).send().await;
     }
     let code = response.ok().map(|r| i64::from(r.status().as_u16()));
     let status = match code {
@@ -483,8 +471,8 @@ async fn check_link_health(db: State<'_, DbInstances>, id: i64, url: String) -> 
         _ => "broken",
     };
     sqlx::query_as("UPDATE links SET status = $1, http_status = $2, last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = $3 AND url = $4 RETURNING *")
-        .bind(status).bind(code).bind(id).bind(&url)
-        .fetch_one(&pool(&db).await?).await.map_err(text)
+        .bind(status).bind(code).bind(id).bind(url)
+        .fetch_one(p).await.map_err(text)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -537,10 +525,22 @@ pub fn run() {
             ",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "add reminders and app settings",
+            sql: "
+                ALTER TABLE links ADD COLUMN reminder_at TEXT;
+                CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT OR IGNORE INTO app_settings (key, value) VALUES ('health_last_run', '1970-01-01T00:00:00Z');
+            ",
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(
             tauri_plugin_sql::Builder::new()
                 .add_migrations(DB_URL, migrations)
@@ -548,10 +548,10 @@ pub fn run() {
         )
         .manage(browser_setup::DownloadState::default())
         .manage(extras::Prefs::default())
-        .plugin(extras::shortcut_plugin())
         .setup(|app| {
             extras::tray(app)?;
             extras::watch_clipboard(app.handle().clone());
+            polish::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(extras::on_close)
@@ -576,6 +576,11 @@ pub fn run() {
             toggle_pinned,
             toggle_archived,
             check_link_health,
+            polish::set_autostart,
+            polish::get_autostart,
+            polish::send_notification,
+            polish::get_broken_links,
+            polish::update_link_reminder,
             extras::export_links,
             extras::save_export,
             extras::import_links,

@@ -2,12 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_sql::{DbInstances, DbPool};
 
 use crate::{Link, link_exists, pool, text};
-
-const SHORTCUT: &str = "CommandOrControl+Shift+Space";
 
 #[derive(Default)]
 pub struct Prefs { minimize: AtomicBool, clipboard: AtomicBool }
@@ -52,7 +49,6 @@ pub async fn export_links(db: State<'_, DbInstances>, format: String) -> Result<
     serde_json::to_string_pretty(&items).map_err(|e| e.to_string())
 }
 
-/// Writes an export to the Downloads folder and returns its path.
 #[tauri::command]
 pub fn save_export(app: AppHandle, format: String, content: String) -> Result<String, String> {
     let extension = if format == "csv" { "csv" } else { "json" };
@@ -178,12 +174,6 @@ fn quick_add(app: &AppHandle) {
     let _ = app.emit("quick-add", ());
 }
 
-pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _, event| if event.state == ShortcutState::Pressed { quick_add(app) })
-        .build()
-}
-
 pub fn tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     let menu = Menu::with_items(app, &[
@@ -215,13 +205,8 @@ pub fn on_close(window: &tauri::Window, event: &tauri::WindowEvent) {
 }
 
 #[tauri::command]
-pub fn set_desktop_prefs(app: AppHandle, prefs: State<'_, Prefs>, minimize_to_tray: bool, shortcut: bool, clipboard: bool) -> Result<(), String> {
+pub fn set_desktop_prefs(prefs: State<'_, Prefs>, minimize_to_tray: bool, clipboard: bool) -> Result<(), String> {
     prefs.minimize.store(minimize_to_tray, Relaxed);
     prefs.clipboard.store(clipboard, Relaxed);
-    let keys = app.global_shortcut();
-    match (shortcut, keys.is_registered(SHORTCUT)) {
-        (true, false) => keys.register(SHORTCUT).map_err(|e| e.to_string()),
-        (false, true) => keys.unregister(SHORTCUT).map_err(|e| e.to_string()),
-        _ => Ok(()),
-    }
+    Ok(())
 }

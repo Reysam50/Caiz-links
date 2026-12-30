@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { create } from "zustand";
 
-export interface Prefs { minimizeToTray: boolean; shortcut: boolean; clipboard: boolean }
-const DEFAULTS: Prefs = { minimizeToTray: false, shortcut: true, clipboard: false };
+export interface Prefs { minimizeToTray: boolean; clipboard: boolean }
+const DEFAULTS: Prefs = { minimizeToTray: false, clipboard: false };
 const KEY = "caiz-prefs";
 
 function load(): Prefs {
@@ -22,9 +22,12 @@ export async function applyPrefs(change: Partial<Prefs> = {}) {
   const prefs = usePrefs.getState();
   localStorage.setItem(KEY, JSON.stringify(prefs));
   try {
-    await invoke<void>("set_desktop_prefs", { ...prefs });
+    await invoke<void>("set_desktop_prefs", { 
+      minimizeToTray: prefs.minimizeToTray, 
+      clipboard: prefs.clipboard 
+    });
   } catch (error) {
     console.error("Failed to apply settings", error);
-    toast.error("Couldn't apply that setting. The shortcut may be in use by another app.");
+    toast.error("Couldn't apply that setting.");
   }
 }

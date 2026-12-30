@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Calendar, ExternalLink, Folder, Link2 } from "lucide-react";
+import { Calendar, Clock, ExternalLink, Folder, Link2 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
+import { Notes } from "@/components/link/Notes";
 import { LinkActions } from "@/components/link/LinkActions";
 import { Dot } from "@/components/shared/pickers";
 import { useOrgStore } from "@/stores/orgStore";
@@ -87,6 +88,10 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           <span className="truncate">{host}</span>
         </p>
         {displayDescription(link) && <p className="line-clamp-2 text-xs text-muted-foreground">{displayDescription(link)}</p>}
+        {link.notes && <Notes text={link.notes} preview />}
+        {link.status === "broken" && (
+          <p className="text-xs text-destructive">{link.http_status ? `HTTP ${link.http_status}` : "No response"}</p>
+        )}
         {tags.length > 0 && (
           <ul aria-label="Tags" className="flex flex-wrap gap-1 text-xs">
             {tags.slice(0, 3).map((t) => <li key={t.id} className="flex items-center gap-1 rounded-full bg-muted px-2"><Dot color={t.color} />{t.name}</li>)}
@@ -102,6 +107,9 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
         <span className="flex shrink-0 items-center gap-1.5">
           <Calendar className="size-3" aria-hidden="true" />
           {saved}
+          {link.reminder_at && (
+            <Clock className="size-3" role="img" aria-label={`Reminder ${new Date(link.reminder_at).toLocaleString()}`} />
+          )}
         </span>
         <LinkToggles link={link} />
         {link.status !== "unchecked" && <LinkHealthBadge status={link.status} lastCheckedAt={link.last_checked_at} />}

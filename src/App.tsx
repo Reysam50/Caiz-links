@@ -2,9 +2,8 @@ import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/com
 import { Button } from "@/components/ui/button";
 import { DialogTrigger } from "@/components/ui/dialog";
 import { QuickAddDialog } from "@/features/quick-add/QuickAddDialog";
-import { isQuickAddShortcut } from "@/lib/platform";
-import { Archive, Clock, History, Library, Pin, Plus, Search, Sparkles, Star, Wrench } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Archive, Clock, History, Library, Pin, Plus, Search, Sparkles, Star, Unlink, Wrench } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkListRow } from "@/components/link/LinkListRow";
 import { LinkCompactRow } from "@/components/link/LinkCompactRow";
@@ -29,7 +28,7 @@ import { Settings as SettingsView } from "@/features/settings/Settings";
 import { applyPrefs } from "@/features/settings/prefs";
 import { listen } from "@tauri-apps/api/event";
 import { matches, parseRule } from "@/lib/smart";
-import { getSmartCollections, onClipboardDetected, saveLinkToDb } from "@/lib/db";
+import { getSmartCollections, onClipboardDetected, onReminderDue, saveLinkToDb } from "@/lib/db";
 import { useUiStore } from "@/stores/uiStore";
 
 const NO_STATS: Stats = {
@@ -45,6 +44,7 @@ const LINK_VIEWS = {
   favourites: { title: "Favourites", icon: Star, empty: "Star a link and it appears here." },
   recent: { title: "Recently Added", icon: Clock, empty: "Links you save appear here." },
   visited: { title: "Recently Visited", icon: History, empty: "Open a link and it appears here." },
+  broken: { title: "Broken Links", icon: Unlink, empty: "No broken links found." },
   archived: { title: "Archived", icon: Archive, empty: "Links you archive appear here." },
 };
 
@@ -62,15 +62,6 @@ export default function App() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!isQuickAddShortcut(event)) return;
-      event.preventDefault();
-      setIsDialogOpen((open) => !open);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   const [links, setLinks] = useState<Link[]>([]);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
@@ -180,9 +171,30 @@ export default function App() {
     [loadLinks]
   );
 
+  const handleDrop = async (event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    const data = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
+    const url = data.split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
+    // Ignore the app's own images, which are served from *.localhost.
+    if (!url || !/^https?:\/\//i.test(url) || !URL.canParse(url) || new URL(url).hostname.endsWith("localhost")) return;
+    try {
+      const { saved } = await saveLinkToDb(url);
+      toast.success(saved ? "Link saved" : "Already in your library");
+      await loadLinks();
+    } catch (error) {
+      console.error("Failed to save dropped link", error);
+      toast.error("Couldn't save the link.");
+    }
+  };
+
   useEffect(() => {
     void applyPrefs();
     const listeners = [
+      listen("links-changed", () => void loadLinks()),
+      onReminderDue((link) => {
+        toast(`Reminder: ${link.custom_title || link.title || link.url}`, { duration: Infinity, closeButton: true });
+        void loadLinks();
+      }),
       listen("quick-add", () => setIsDialogOpen(true)),
       onClipboardDetected((url) => {
         const save = async () => {
@@ -195,7 +207,7 @@ export default function App() {
             toast.error("Couldn't save the link.");
           }
         };
-        toast(`URL copied: ${url}. Save to Caiz-links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
+        toast(`URL copied: ${url}. Save to Caiz Links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
       }),
     ];
     return () => listeners.forEach((l) => void l.then((stop) => stop()));
@@ -233,7 +245,7 @@ export default function App() {
           />
 
           <SidebarInset className="min-w-0">
-            <main aria-busy={isLoadingLinks} className="flex min-w-0 flex-1 flex-col p-3">
+            <main aria-busy={isLoadingLinks} onDragOver={(e) => e.preventDefault()} onDrop={(e) => void handleDrop(e)} className="flex min-w-0 flex-1 flex-col p-3">
               <ReopenSidebar />
               {isLoadingLinks ? (
                 <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
@@ -268,7 +280,7 @@ export default function App() {
                       Your library is empty
                     </h1>
                     <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
-                      Paste any URL and Caiz-links will fetch its title, description,
+                      Paste any URL and Caiz Links will fetch its title, description,
                       and a screenshot automatically.
                     </p>
                   </div>

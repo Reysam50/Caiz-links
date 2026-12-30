@@ -1,6 +1,6 @@
 import {
   Archive, ArrowDownUp, ChevronDown, Sparkles, Clock, Ellipsis, Folder, Hash, History, House, Link2,
-  Moon, Pin, Plus, Search, Settings, Star, Sun, X, type LucideIcon,
+  Moon, Pin, Plus, Search, Settings, Star, Sun, Unlink, X, type LucideIcon,
 } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import type { ReactNode } from "react";
@@ -56,6 +56,11 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
     setOpenMobile(false);
   };
 
+  // Shared class for all nav buttons to ensure consistent "Anti-Merge" styling
+  // Active: Primary color tint + bold text
+  // Hover: Subtle muted background
+  const navButtonClass = "focus-visible:ring-2 data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-medium hover:bg-muted/50";
+
   const library: { view: ActiveView; label: string; icon: LucideIcon; count?: number }[] = [
     { view: "dashboard", label: "Dashboard", icon: House },
     { view: "library", label: "Links", icon: Link2, count: stats.links },
@@ -63,6 +68,7 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
     { view: "favourites", label: "Favourites", icon: Star, count: stats.favourites },
     { view: "recent", label: "Recently Added", icon: Clock, count: Math.min(stats.links, RECENT_LIMIT) },
     { view: "visited", label: "Recently Visited", icon: History, count: stats.visited },
+    { view: "broken", label: "Broken Links", icon: Unlink, count: links.filter((l) => l.status === "broken" && !l.is_archived).length },
     { view: "archived", label: "Archived", icon: Archive, count: stats.archived },
   ];
 
@@ -95,9 +101,6 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             <Plus aria-hidden="true" />
             New Link
           </Button>
-          <Button variant="secondary" size="icon-sm" disabled aria-label="More options (coming later)">
-            <Ellipsis aria-hidden="true" />
-          </Button>
         </div>
       </SidebarHeader>
 
@@ -109,7 +112,7 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
                 <SidebarMenuButton
                   isActive={activeView === view}
                   aria-current={activeView === view ? "page" : undefined}
-                  className="focus-visible:ring-2"
+                  className={navButtonClass}
                   onClick={() => navigate(view)}
                 >
                   <Icon aria-hidden="true" />
@@ -120,32 +123,47 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             ))}
           </SidebarMenu>
         </SidebarGroup>
+        
         <SidebarGroup className="py-1">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={activeView === "smart" && activeSmartId === null} className="focus-visible:ring-2" onClick={() => navigate("smart")}>
+              <SidebarMenuButton 
+                isActive={activeView === "smart" && activeSmartId === null} 
+                className={navButtonClass} 
+                onClick={() => navigate("smart")}
+              >
                 <Sparkles aria-hidden="true" /><span>Smart Collections</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={activeView === "import"} className="focus-visible:ring-2" onClick={() => navigate("import")}>
+              <SidebarMenuButton 
+                isActive={activeView === "import"} 
+                className={navButtonClass} 
+                onClick={() => navigate("import")}
+              >
                 <ArrowDownUp aria-hidden="true" /><span>Import & Export</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
+
         <Section title="Collections" icon={Folder}>
           <CollectionSection links={links} />
           <SidebarMenu>
             {smart.map((s) => (
               <SidebarMenuItem key={s.id}>
-                <SidebarMenuButton isActive={activeSmartId === s.id} className="focus-visible:ring-2" onClick={() => { openSmart(s.id); setOpenMobile(false); }}>
+                <SidebarMenuButton 
+                  isActive={activeSmartId === s.id} 
+                  className={navButtonClass} 
+                  onClick={() => { openSmart(s.id); setOpenMobile(false); }}
+                >
                   <Sparkles aria-hidden="true" /><span>{s.name}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
         </Section>
+        
         <Section title="Tags" icon={Hash}>
           <TagSection links={links} />
         </Section>
@@ -154,14 +172,14 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
       <SidebarFooter className="border-t p-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton className="focus-visible:ring-2" onClick={onToggleTheme}>
+            <SidebarMenuButton className={navButtonClass} onClick={onToggleTheme}>
               {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
               <span>{isDark ? "Light mode" : "Dark mode"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="focus-visible:ring-2"
+              className={navButtonClass}
               isActive={activeView === "settings"}
               onClick={() => navigate("settings")}
             >

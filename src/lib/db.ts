@@ -53,6 +53,7 @@ export interface Link {
   custom_title: string | null;
   custom_description: string | null;
   custom_image: string | null;
+  reminder_at: string | null;
 }
 
 /** Returns all saved links, newest first. */
@@ -107,3 +108,12 @@ export const createSmartCollection = (name: string, rulesJson: string) => invoke
 export const deleteSmartCollection = (id: number) => invoke<void>("delete_smart_collection", { id });
 export const onClipboardDetected = (handler: (url: string) => void): Promise<UnlistenFn> =>
   listen<string>("clipboard-url-detected", (event) => handler(event.payload));
+
+export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
+export const getAutostart = () => invoke<boolean>("get_autostart");
+export const sendNotification = (title: string, body: string) => invoke<void>("send_notification", { title, body });
+export const getBrokenLinks = () => invoke<Link[]>("get_broken_links");
+export const updateLinkReminder = (id: number, reminder_at: string | null) =>
+  invoke<Link>("update_link_reminder", { id, reminderAt: reminder_at });
+export const onReminderDue = (handler: (link: Link) => void): Promise<UnlistenFn> =>
+  listen<Link>("reminder-due", (event) => handler(event.payload));

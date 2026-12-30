@@ -53,10 +53,10 @@ export function DownloadProgress({ open, onCancel }: DownloadProgressProps) {
         <div className="grid gap-4 rounded-xl border bg-popover p-5 text-popover-foreground shadow-2xl">
           <div className="space-y-1">
             <DialogTitle className="text-balance">
-              Downloading additional features for <span className="whitespace-nowrap">Caiz-links...</span>
+              Downloading additional features for <span className="whitespace-nowrap">Caiz Links...</span>
             </DialogTitle>
             <DialogDescription>
-              This happens once and is about 50 MB. It adds screenshots to your links.
+              This happens once. It adds screenshots to your links.
             </DialogDescription>
           </div>
 
