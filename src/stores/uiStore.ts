@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export type ActiveView =
   | "dashboard" | "library" | "pinned" | "favourites" | "recent" | "visited" | "archived"
-  | "collections" | "tags" | "health" | "import" | "settings";
+  | "collections" | "tags" | "health" | "import" | "settings" | "smart";
 
 export type ViewMode = "grid" | "list" | "compact";
 export type SortBy = "created_at" | "title" | "last_visited_at";
@@ -19,6 +19,8 @@ interface UiState {
   activeView: ActiveView;
   activeCollectionId: number | null;
   activeTagId: number | null;
+  activeSmartId: number | null;
+  openSmart: (id: number) => void;
   searchQuery: string;
   viewMode: ViewMode;
   sortBy: SortBy;
@@ -46,6 +48,8 @@ export const useUiStore = create<UiState>()((set) => ({
   activeView: "dashboard",
   activeCollectionId: null,
   activeTagId: null,
+  activeSmartId: null,
+  openSmart: (id) => set({ activeView: "smart", activeSmartId: id, activeCollectionId: null, activeTagId: null, filterCollectionId: null }),
   searchQuery: "",
   viewMode: "grid",
   sortBy: "created_at",
@@ -62,17 +66,17 @@ export const useUiStore = create<UiState>()((set) => ({
   clearFilters: () => set(NO_FILTERS),
   setView: (activeView) =>
     set((state) => ({
-      activeView, activeCollectionId: null, activeTagId: null, searchQuery: "", filterCollectionId: null,
+      activeView, activeSmartId: null, activeCollectionId: null, activeTagId: null, searchQuery: "", filterCollectionId: null,
       // Recently Visited starts in visit order; leaving it restores newest first.
       ...(activeView === "visited" ? { sortBy: "last_visited_at", sortDir: "desc" } as const
         : state.activeView === "visited" ? { sortBy: "created_at", sortDir: "desc" } as const : {}),
     })),
-  openCollection: (id) => set({ filterCollectionId: null, activeView: "collections", activeCollectionId: id, activeTagId: null }),
-  openTag: (id) => set({ filterCollectionId: null, activeView: "tags", activeTagId: id, activeCollectionId: null }),
+  openCollection: (id) => set({ activeSmartId: null, filterCollectionId: null, activeView: "collections", activeCollectionId: id, activeTagId: null }),
+  openTag: (id) => set({ activeSmartId: null, filterCollectionId: null, activeView: "tags", activeTagId: id, activeCollectionId: null }),
   // Typing from a view that can't be searched jumps to All Links.
   setSearchQuery: (searchQuery) =>
     set((state) => ({
       searchQuery,
-      activeView: searchQuery && !SEARCHABLE.has(state.activeView) ? "library" : state.activeView,
+      activeView: searchQuery && !SEARCHABLE.has(state.activeView) && state.activeSmartId === null ? "library" : state.activeView,
     })),
 }));

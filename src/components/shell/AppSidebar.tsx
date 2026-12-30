@@ -1,5 +1,5 @@
 import {
-  Archive, ChevronDown, Clock, Ellipsis, Folder, Hash, History, House, Link2,
+  Archive, ArrowDownUp, ChevronDown, Sparkles, Clock, Ellipsis, Folder, Hash, History, House, Link2,
   Moon, Pin, Plus, Search, Settings, Star, Sun, X, type LucideIcon,
 } from "lucide-react";
 import { Collapsible } from "radix-ui";
@@ -15,6 +15,7 @@ import {
 import type { Link, Stats } from "@/lib/db";
 import { quickAddShortcutLabel } from "@/lib/platform";
 import { RECENT_LIMIT } from "@/lib/views";
+import { useOrgStore } from "@/stores/orgStore";
 import { useUiStore, type ActiveView } from "@/stores/uiStore";
 
 interface AppSidebarProps {
@@ -47,6 +48,8 @@ function Section({ title, icon: Icon, children }: { title: string; icon: LucideI
 export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: AppSidebarProps) {
   const { activeView, searchQuery, setView, setSearchQuery } = useUiStore();
   const { setOpenMobile } = useSidebar();
+  const smart = useOrgStore((s) => s.smart);
+  const { activeSmartId, openSmart } = useUiStore();
 
   const navigate = (view: ActiveView) => {
     setView(view);
@@ -117,8 +120,31 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             ))}
           </SidebarMenu>
         </SidebarGroup>
+        <SidebarGroup className="py-1">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={activeView === "smart" && activeSmartId === null} className="focus-visible:ring-2" onClick={() => navigate("smart")}>
+                <Sparkles aria-hidden="true" /><span>Smart Collections</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={activeView === "import"} className="focus-visible:ring-2" onClick={() => navigate("import")}>
+                <ArrowDownUp aria-hidden="true" /><span>Import & Export</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
         <Section title="Collections" icon={Folder}>
           <CollectionSection links={links} />
+          <SidebarMenu>
+            {smart.map((s) => (
+              <SidebarMenuItem key={s.id}>
+                <SidebarMenuButton isActive={activeSmartId === s.id} className="focus-visible:ring-2" onClick={() => { openSmart(s.id); setOpenMobile(false); }}>
+                  <Sparkles aria-hidden="true" /><span>{s.name}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
         </Section>
         <Section title="Tags" icon={Hash}>
           <TagSection links={links} />

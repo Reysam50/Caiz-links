@@ -1,4 +1,5 @@
 mod browser_setup;
+mod extras;
 mod metadata;
 
 use std::path::{Component, Path};
@@ -546,6 +547,14 @@ pub fn run() {
                 .build(),
         )
         .manage(browser_setup::DownloadState::default())
+        .manage(extras::Prefs::default())
+        .plugin(extras::shortcut_plugin())
+        .setup(|app| {
+            extras::tray(app)?;
+            extras::watch_clipboard(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(extras::on_close)
         .invoke_handler(tauri::generate_handler![
             save_link,
             get_links,
@@ -567,6 +576,14 @@ pub fn run() {
             toggle_pinned,
             toggle_archived,
             check_link_health,
+            extras::export_links,
+            extras::save_export,
+            extras::import_links,
+            extras::get_smart_collections,
+            extras::create_smart_collection,
+            extras::delete_smart_collection,
+            extras::check_clipboard,
+            extras::set_desktop_prefs,
             assign_tags_to_link,
             move_link_to_collection,
             refresh_link_metadata,

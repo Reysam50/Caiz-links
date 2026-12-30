@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { DialogTrigger } from "@/components/ui/dialog";
 import { QuickAddDialog } from "@/features/quick-add/QuickAddDialog";
 import { isQuickAddShortcut } from "@/lib/platform";
-import { Archive, Clock, History, Library, Pin, Plus, Search, Settings, Sparkles, Star, Wrench } from "lucide-react";
+import { Archive, Clock, History, Library, Pin, Plus, Search, Sparkles, Star, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkListRow } from "@/components/link/LinkListRow";
@@ -23,6 +23,13 @@ import { Dashboard } from "@/features/dashboard/Dashboard";
 import { linksForView } from "@/lib/views";
 import { useOrgStore } from "@/stores/orgStore";
 import { Folder, Hash } from "lucide-react";
+import { ImportExport } from "@/features/import/ImportExport";
+import { SmartCollections } from "@/features/smart/SmartCollections";
+import { Settings as SettingsView } from "@/features/settings/Settings";
+import { applyPrefs } from "@/features/settings/prefs";
+import { listen } from "@tauri-apps/api/event";
+import { matches, parseRule } from "@/lib/smart";
+import { getSmartCollections, onClipboardDetected, saveLinkToDb } from "@/lib/db";
 import { useUiStore } from "@/stores/uiStore";
 
 const NO_STATS: Stats = {
@@ -30,6 +37,7 @@ const NO_STATS: Stats = {
 };
 
 const LINK_VIEWS = {
+  smart: { title: "Smart Collection", icon: Sparkles, empty: "No links match this rule yet." },
   collections: { title: "Collection", icon: Folder, empty: "Move a link here from its card." },
   tags: { title: "Tag", icon: Hash, empty: "Add this tag to a link from its card." },
   pinned: { title: "Pinned", icon: Pin, empty: "Pin a link and it appears here." },
@@ -69,17 +77,22 @@ export default function App() {
   const [hasLoadError, setHasLoadError] = useState(false);
 
   const [stats, setStats] = useState<Stats>(NO_STATS);
-  const { activeView, activeCollectionId, activeTagId, searchQuery, setSearchQuery } = useUiStore();
-  const { version, linkTags, collections, tags } = useOrgStore();
+  const { activeView, activeCollectionId, activeTagId, activeSmartId, searchQuery, setSearchQuery } = useUiStore();
+  const { version, linkTags, collections, tags, smart } = useOrgStore();
   const linkView =
     activeView in LINK_VIEWS ? LINK_VIEWS[activeView as keyof typeof LINK_VIEWS] : null;
   const viewLinks = useMemo(() => {
     const base = linksForView(activeView, links);
     if (activeView === "collections") return base.filter((l) => l.collection_id === activeCollectionId);
     if (activeView === "tags") return base.filter((l) => linkTags[l.id]?.some((t) => t.id === activeTagId));
+    if (activeView === "smart") {
+      const rule = parseRule(smart.find((s) => s.id === activeSmartId)?.rules ?? "");
+      return rule ? base.filter((l) => matches(l, rule, linkTags[l.id] ?? [], collections)) : [];
+    }
     return base;
-  }, [activeView, links, activeCollectionId, activeTagId, linkTags]);
+  }, [activeView, links, activeCollectionId, activeTagId, linkTags, activeSmartId, smart, collections]);
   const heading =
+    (activeView === "smart" ? smart.find((s) => s.id === activeSmartId)?.name : undefined) ??
     (activeView === "collections" ? collections.find((c) => c.id === activeCollectionId)?.name
       : activeView === "tags" ? tags.find((t) => t.id === activeTagId)?.name
       : undefined) ?? linkView?.title;
@@ -113,6 +126,7 @@ export default function App() {
         const tag = tagsById.get(tagId);
         if (tag) (linkTags[linkId] ??= []).push(tag);
       }
+      useOrgStore.setState({ smart: await getSmartCollections() });
       useOrgStore.setState({ collections: nextCollections, tags: nextTags, linkTags });
       setLinks(nextLinks);
       setStats(nextStats);
@@ -166,6 +180,27 @@ export default function App() {
     [loadLinks]
   );
 
+  useEffect(() => {
+    void applyPrefs();
+    const listeners = [
+      listen("quick-add", () => setIsDialogOpen(true)),
+      onClipboardDetected((url) => {
+        const save = async () => {
+          try {
+            const { saved } = await saveLinkToDb(url);
+            toast.success(saved ? "Link saved" : "Already in your library");
+            await loadLinks();
+          } catch (error) {
+            console.error("Failed to save link", error);
+            toast.error("Couldn't save the link.");
+          }
+        };
+        toast(`URL copied: ${url}. Save to Caiz-links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
+      }),
+    ];
+    return () => listeners.forEach((l) => void l.then((stop) => stop()));
+  }, [loadLinks]);
+
   const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
@@ -216,7 +251,11 @@ export default function App() {
               ) : activeView === "dashboard" ? (
                 <Dashboard links={links} stats={stats} actions={{ onDelete: loadLinks, onOpen: handleOpen, onRefreshed: handleRefreshed, ensureFeatures }} />
               ) : activeView === "settings" ? (
-                <EmptyState icon={Settings} title="Settings" description="There's nothing to configure yet. The theme switch is in the sidebar." />
+                <SettingsView />
+              ) : activeView === "import" ? (
+                <ImportExport />
+              ) : activeView === "smart" && activeSmartId === null ? (
+                <SmartCollections />
               ) : !linkView ? (
                 <EmptyState icon={Wrench} title="Not available yet" description="This view arrives in a later update." />
               ) : links.length === 0 ? (

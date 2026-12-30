@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export interface SaveOutcome {
   /** False when the URL was already in the library. */
@@ -94,3 +95,15 @@ export const toggleFavorite = (id: number) => invoke<boolean>("toggle_favorite",
 export const togglePinned = (id: number) => invoke<boolean>("toggle_pinned", { id });
 export const toggleArchived = (id: number) => invoke<boolean>("toggle_archived", { id });
 export const checkLinkHealth = (id: number, url: string) => invoke<Link>("check_link_health", { id, url });
+
+export type FileFormat = "json" | "csv" | "html";
+export interface ImportStats { added: number; skipped: number }
+export interface SmartCollection { id: number; name: string; rules: string; created_at: string }
+export const exportLinks = (format: "json" | "csv") => invoke<string>("export_links", { format });
+export const saveExport = (format: "json" | "csv", content: string) => invoke<string>("save_export", { format, content });
+export const importLinks = (format: FileFormat, content: string) => invoke<ImportStats>("import_links", { format, content });
+export const getSmartCollections = () => invoke<SmartCollection[]>("get_smart_collections");
+export const createSmartCollection = (name: string, rulesJson: string) => invoke<SmartCollection>("create_smart_collection", { name, rulesJson });
+export const deleteSmartCollection = (id: number) => invoke<void>("delete_smart_collection", { id });
+export const onClipboardDetected = (handler: (url: string) => void): Promise<UnlistenFn> =>
+  listen<string>("clipboard-url-detected", (event) => handler(event.payload));
