@@ -28,7 +28,7 @@ import { Settings as SettingsView } from "@/features/settings/Settings";
 import { applyPrefs } from "@/features/settings/prefs";
 import { listen } from "@tauri-apps/api/event";
 import { matches, parseRule } from "@/lib/smart";
-import { getSmartCollections, onClipboardDetected, onReminderDue, saveLinkToDb } from "@/lib/db";
+import { getSmartCollections, getUpcomingReminders, onClipboardDetected, onReminderDue, saveLinkToDb } from "@/lib/db";
 import { useUiStore } from "@/stores/uiStore";
 
 const NO_STATS: Stats = {
@@ -117,7 +117,9 @@ export default function App() {
         const tag = tagsById.get(tagId);
         if (tag) (linkTags[linkId] ??= []).push(tag);
       }
-      useOrgStore.setState({ smart: await getSmartCollections() });
+      const reminders: Record<number, string[]> = {};
+      for (const r of await getUpcomingReminders()) (reminders[r.link_id] ??= []).push(r.remind_at);
+      useOrgStore.setState({ smart: await getSmartCollections(), reminders });
       useOrgStore.setState({ collections: nextCollections, tags: nextTags, linkTags });
       setLinks(nextLinks);
       setStats(nextStats);
@@ -189,6 +191,26 @@ export default function App() {
 
   useEffect(() => {
     void applyPrefs();
+    // A URL copied while the window was in the background, offered when it regains focus.
+    let pendingUrl: string | null = null;
+    const offerToSave = (url: string) => {
+      const save = async () => {
+        try {
+          const { saved } = await saveLinkToDb(url);
+          toast.success(saved ? "Link saved" : "Already in your library");
+          await loadLinks();
+        } catch (error) {
+          console.error("Failed to save link", error);
+          toast.error("Couldn't save the link.");
+        }
+      };
+      toast(`URL copied: ${url}. Save to Caiz Links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
+    };
+    const onFocus = () => {
+      if (pendingUrl) offerToSave(pendingUrl);
+      pendingUrl = null;
+    };
+    window.addEventListener("focus", onFocus);
     const listeners = [
       listen("links-changed", () => void loadLinks()),
       onReminderDue((link) => {
@@ -197,20 +219,14 @@ export default function App() {
       }),
       listen("quick-add", () => setIsDialogOpen(true)),
       onClipboardDetected((url) => {
-        const save = async () => {
-          try {
-            const { saved } = await saveLinkToDb(url);
-            toast.success(saved ? "Link saved" : "Already in your library");
-            await loadLinks();
-          } catch (error) {
-            console.error("Failed to save link", error);
-            toast.error("Couldn't save the link.");
-          }
-        };
-        toast(`URL copied: ${url}. Save to Caiz Links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
+        if (document.hasFocus()) offerToSave(url);
+        else pendingUrl = url;
       }),
     ];
-    return () => listeners.forEach((l) => void l.then((stop) => stop()));
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      listeners.forEach((l) => void l.then((stop) => stop()));
+    };
   }, [loadLinks]);
 
   const toggleTheme = () => {

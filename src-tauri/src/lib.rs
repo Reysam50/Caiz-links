@@ -2,6 +2,8 @@ mod browser_setup;
 mod extras;
 mod metadata;
 mod polish;
+mod reminders;
+mod uploads;
 
 use std::path::{Component, Path};
 
@@ -34,7 +36,6 @@ pub struct Link {
     pub custom_title: Option<String>,
     pub custom_description: Option<String>,
     pub custom_image: Option<String>,
-    pub reminder_at: Option<String>,
 }
 
 async fn select_links(pool: &Pool<Sqlite>) -> Result<Vec<Link>, sqlx::Error> {
@@ -237,6 +238,18 @@ async fn delete_link(
         let DbPool::Sqlite(pool) = instances
             .get(DB_URL)
             .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+        let custom: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT custom_image FROM links WHERE id = $1")
+                .bind(id)
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| error.to_string())?;
+        // SQLite can reuse a deleted id, so leftover reminders would attach to a new link.
+        sqlx::query("DELETE FROM reminders WHERE link_id = $1")
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query("DELETE FROM link_tags WHERE link_id = $1")
             .bind(id)
             .execute(pool)
@@ -247,6 +260,7 @@ async fn delete_link(
             .execute(pool)
             .await
             .map_err(|error| error.to_string())?;
+        uploads::remove_if_unused(&app, pool, custom.and_then(|row| row.0).as_deref()).await;
     }
 
     if let Some(relative) = image_path {
@@ -420,14 +434,42 @@ fn is_web(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 #[tauri::command]
-async fn update_link(db: State<'_, DbInstances>, id: i64, custom_title: Option<String>, custom_description: Option<String>, custom_image: Option<String>, notes: String) -> Result<Link, String> {
+async fn update_link(app: AppHandle, db: State<'_, DbInstances>, id: i64, custom_title: Option<String>, custom_description: Option<String>, custom_image: Option<String>, notes: String) -> Result<Link, String> {
     let image = optional(custom_image);
-    if image.as_deref().is_some_and(|url| !is_web(url)) {
+    if image.as_deref().is_some_and(|value| !is_web(value) && !uploads::is_upload_path(value)) {
         return Err("Image URL must start with http:// or https://".into());
     }
-    sqlx::query_as("UPDATE links SET custom_title = $1, custom_description = $2, custom_image = $3, notes = $4 WHERE id = $5 RETURNING *")
-        .bind(optional(custom_title)).bind(optional(custom_description)).bind(image).bind(notes).bind(id)
-        .fetch_one(&pool(&db).await?).await.map_err(text)
+    let p = pool(&db).await?;
+    let previous: Option<(Option<String>,)> = sqlx::query_as("SELECT custom_image FROM links WHERE id = $1")
+        .bind(id).fetch_optional(&p).await.map_err(text)?;
+    let link: Link = sqlx::query_as("UPDATE links SET custom_title = $1, custom_description = $2, custom_image = $3, notes = $4 WHERE id = $5 RETURNING *")
+        .bind(optional(custom_title)).bind(optional(custom_description)).bind(&image).bind(notes).bind(id)
+        .fetch_one(&p).await.map_err(text)?;
+    if let Some(old) = previous.and_then(|row| row.0).filter(|old| Some(old) != image.as_ref()) {
+        uploads::remove_if_unused(&app, &p, Some(&old)).await;
+    }
+    Ok(link)
+}
+#[tauri::command]
+async fn update_link_url(db: State<'_, DbInstances>, id: i64, url: String) -> Result<Link, String> {
+    let url = url.trim();
+    if !extras::is_web(url) {
+        return Err("Enter a full web address that starts with http:// or https://".into());
+    }
+    let p = pool(&db).await?;
+    const TAKEN: &str = "Another link already uses that address";
+    let other: Option<(i64,)> = sqlx::query_as("SELECT id FROM links WHERE url = $1 AND id != $2")
+        .bind(url).bind(id).fetch_optional(&p).await.map_err(text)?;
+    if other.is_some() {
+        return Err(TAKEN.into());
+    }
+    // The health result described the old address, so it is cleared.
+    sqlx::query_as("UPDATE links SET url = $1, status = 'unchecked', http_status = NULL, last_checked_at = NULL WHERE id = $2 RETURNING *")
+        .bind(url).bind(id)
+        .fetch_optional(&p).await
+        // The UNIQUE constraint still covers a save that lands between the two queries.
+        .map_err(|e| if e.as_database_error().is_some_and(|d| d.is_unique_violation()) { TAKEN.into() } else { e.to_string() })?
+        .ok_or_else(|| "That link no longer exists".into())
 }
 async fn flip(db: State<'_, DbInstances>, id: i64, sql: &'static str) -> Result<bool, String> {
     let (value,): (bool,) = sqlx::query_as(sql).bind(id).fetch_one(&pool(&db).await?).await.map_err(text)?;
@@ -535,6 +577,16 @@ pub fn run() {
             ",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 5,
+            description: "move reminders to their own table",
+            // links.reminder_at stays in place but is no longer read.
+            sql: "
+                CREATE TABLE reminders (id INTEGER PRIMARY KEY, link_id INTEGER NOT NULL, remind_at TEXT NOT NULL, fired INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+                INSERT INTO reminders (link_id, remind_at, created_at) SELECT id, reminder_at, strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM links WHERE reminder_at IS NOT NULL;
+            ",
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -580,7 +632,13 @@ pub fn run() {
             polish::get_autostart,
             polish::send_notification,
             polish::get_broken_links,
-            polish::update_link_reminder,
+            reminders::get_reminders,
+            reminders::get_upcoming_reminders,
+            reminders::add_reminder,
+            reminders::delete_reminder,
+            update_link_url,
+            uploads::save_upload_image,
+            extras::update_smart_collection,
             extras::export_links,
             extras::save_export,
             extras::import_links,

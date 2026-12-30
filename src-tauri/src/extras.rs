@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_sql::{DbInstances, DbPool};
 
 use crate::{Link, link_exists, pool, text};
@@ -124,11 +125,18 @@ pub async fn create_smart_collection(db: State<'_, DbInstances>, name: String, r
         .bind(name.trim()).bind(rules_json).fetch_one(&pool(&db).await?).await.map_err(text)
 }
 #[tauri::command]
+pub async fn update_smart_collection(db: State<'_, DbInstances>, id: i64, name: String, rules_json: String) -> Result<SmartCollection, String> {
+    if name.trim().is_empty() { return Err("Name is required".into()); }
+    serde_json::from_str::<serde_json::Value>(&rules_json).map_err(|e| e.to_string())?;
+    sqlx::query_as("UPDATE smart_collections SET name = $1, rules = $2 WHERE id = $3 RETURNING *")
+        .bind(name.trim()).bind(rules_json).bind(id).fetch_one(&pool(&db).await?).await.map_err(text)
+}
+#[tauri::command]
 pub async fn delete_smart_collection(db: State<'_, DbInstances>, id: i64) -> Result<(), String> {
     sqlx::query("DELETE FROM smart_collections WHERE id = $1").bind(id).execute(&pool(&db).await?).await.map(|_| ()).map_err(text)
 }
 
-fn is_web(value: &str) -> bool {
+pub fn is_web(value: &str) -> bool {
     !value.contains(char::is_whitespace)
         && reqwest::Url::parse(value).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
 }
@@ -156,6 +164,9 @@ pub fn watch_clipboard(app: AppHandle) {
             let Some(DbPool::Sqlite(p)) = instances.get(crate::DB_URL) else { continue };
             if matches!(link_exists(p, &url).await, Ok(false)) {
                 let _ = app.emit("clipboard-url-detected", &url);
+                if let Err(error) = app.notification().builder().title("Link detected").body(&url).show() {
+                    eprintln!("couldn't show clipboard notification: {error}");
+                }
             }
             last = url;
         }

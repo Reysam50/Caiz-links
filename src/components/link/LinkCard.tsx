@@ -29,6 +29,10 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
   const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
   const collection = useOrgStore((s) => s.collections.find((c) => c.id === link.collection_id));
   const title = displayTitle(link);
+  const reminders = useOrgStore((s) => s.reminders[link.id]);
+  const reminderLabel = reminders?.length
+    ? `${reminders.length} upcoming ${reminders.length === 1 ? "reminder" : "reminders"}. Next: ${new Date(reminders[0]).toLocaleString()}`
+    : null;
 
   const [imageSrc, onImageError] = useDisplayImage(link);
 
@@ -107,8 +111,12 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
         <span className="flex shrink-0 items-center gap-1.5">
           <Calendar className="size-3" aria-hidden="true" />
           {saved}
-          {link.reminder_at && (
-            <Clock className="size-3" role="img" aria-label={`Reminder ${new Date(link.reminder_at).toLocaleString()}`} />
+          {reminderLabel && (
+            // Sits above the card-wide open button so the tooltip can be hovered.
+            <span role="img" aria-label={reminderLabel} title={reminderLabel} className="relative z-20 flex items-center gap-0.5 rounded-full bg-muted px-1.5 text-foreground">
+              <Clock className="size-3" aria-hidden="true" />
+              {reminders.length}
+            </span>
           )}
         </span>
         <LinkToggles link={link} />

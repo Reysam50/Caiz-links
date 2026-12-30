@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { DialogActions, dialogSurface } from "@/components/shared/dialog-parts";
 import { ColorPicker, ICONS } from "@/components/shared/pickers";
+import { SelectField } from "@/components/shared/SelectField";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -41,31 +43,32 @@ export function CollectionForm({ open, onOpenChange, onSaved, initial }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>{initial ? "Edit" : "New"} collection</DialogTitle>
-        <DialogDescription>Choose how this collection looks.</DialogDescription>
-        <form onSubmit={(e) => void submit(e)} className="grid gap-3">
-          <label className="grid gap-1 text-sm">Name
-            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-invalid={!!error} />
+      <DialogContent className={dialogSurface}>
+        <div className="grid gap-1">
+          <DialogTitle>{initial ? "Edit" : "New"} collection</DialogTitle>
+          <DialogDescription>Choose how this collection looks.</DialogDescription>
+        </div>
+        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+          <label className="grid gap-1.5 text-sm">Name
+            <Input className="text-foreground" value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-invalid={!!error} />
           </label>
-          <label className="grid gap-1 text-sm">Parent collection
-            <select value={parentId ?? ""} onChange={(e) => setParentId(e.target.value ? Number(e.target.value) : null)}
-              className="h-9 rounded-md border border-border bg-popover px-2 text-popover-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              <option value="">None</option>
-              {collections.filter((c) => !blocked.has(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <fieldset className="flex flex-wrap gap-1">
-            <legend className="mb-1 text-sm">Icon</legend>
-            {Object.entries(ICONS).map(([key, Icon]) => (
-              <Button key={key} type="button" size="icon-sm" variant={icon === key ? "default" : "ghost"} aria-label={key} aria-pressed={icon === key} onClick={() => setIcon(key)}>
-                <Icon aria-hidden="true" />
-              </Button>
-            ))}
+          <SelectField label="Parent collection" value={String(parentId ?? "none")}
+            options={[{ value: "none", label: "None" }, ...collections.filter((c) => !blocked.has(c.id)).map((c) => ({ value: String(c.id), label: c.name }))]}
+            onChange={(v) => setParentId(v === "none" ? null : Number(v))} />
+          <fieldset>
+            <legend className="mb-1.5 text-sm">Icon</legend>
+            <div className="grid grid-cols-6 gap-2">
+              {Object.entries(ICONS).map(([key, Icon]) => (
+                <Button key={key} type="button" variant="outline" size="icon" aria-label={key} aria-pressed={icon === key} onClick={() => setIcon(key)}
+                  className="w-full text-muted-foreground focus-visible:ring-2 aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:ring-2 aria-pressed:ring-ring">
+                  <Icon aria-hidden="true" />
+                </Button>
+              ))}
+            </div>
           </fieldset>
           <ColorPicker value={color} onChange={setColor} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy}>Save</Button>
+          <DialogActions busy={busy} onCancel={() => onOpenChange(false)} />
         </form>
       </DialogContent>
     </Dialog>

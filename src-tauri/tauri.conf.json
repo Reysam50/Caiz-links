@@ -22,7 +22,7 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPLOCALDATA/screenshots/**"]
+        "scope": ["$APPLOCALDATA/screenshots/**", "$APPLOCALDATA/uploads/**"]
       }
     }
   },

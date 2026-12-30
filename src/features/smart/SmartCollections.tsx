@@ -1,29 +1,110 @@
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { DialogActions, dialogSurface } from "@/components/shared/dialog-parts";
+import { SelectField, type SelectOption } from "@/components/shared/SelectField";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { createSmartCollection, deleteSmartCollection } from "@/lib/db";
+import { createSmartCollection, deleteSmartCollection, updateSmartCollection, type SmartCollection } from "@/lib/db";
 import { FIELDS, OPS, parseRule, type Rule } from "@/lib/smart";
 import { useOrgStore } from "@/stores/orgStore";
 
-const select = "h-9 rounded-md border border-border bg-popover px-2 text-sm text-popover-foreground focus-visible:ring-2 focus-visible:ring-ring";
+const DEFAULT_RULE: Rule = { field: "status", op: "eq", value: "broken" };
+
+function useValueOptions() {
+  const { tags, collections } = useOrgStore();
+  return (field: Rule["field"]): SelectOption[] =>
+    field === "status" ? ["working", "redirected", "broken", "unchecked"].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))
+      : field === "is_favorite" ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }]
+      : (field === "tag" ? tags : collections).map((x) => ({ value: String(x.id), label: x.name }));
+}
+
+function RuleFields({ name, rule, onName, onRule }: { name: string; rule: Rule; onName: (name: string) => void; onRule: (rule: Rule) => void }) {
+  const options = useValueOptions();
+  const textual = rule.field === "tag" || rule.field === "collection";
+  const first = (field: Rule["field"]) => options(field)[0]?.value ?? "";
+
+  return (
+    <div className="grid gap-3">
+      <label className="grid gap-1.5 text-sm">Name
+        <Input className="text-foreground" value={name} onChange={(e) => onName(e.target.value)} />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SelectField label="Field" value={rule.field}
+          options={Object.entries(FIELDS).map(([value, label]) => ({ value, label }))}
+          onChange={(v) => { const field = v as Rule["field"]; onRule({ field, op: "eq", value: first(field) }); }} />
+        <SelectField label="Operator" value={rule.op}
+          options={Object.entries(OPS).filter(([v]) => textual || v !== "contains").map(([value, label]) => ({ value, label }))}
+          onChange={(v) => {
+            const op = v as Rule["op"];
+            // Text and picked values aren't interchangeable, so reset only when crossing between them.
+            const crossed = (op === "contains") !== (rule.op === "contains");
+            onRule({ ...rule, op, value: crossed ? (op === "contains" ? "" : first(rule.field)) : rule.value });
+          }} />
+        {rule.op === "contains" ? (
+          <label className="grid gap-1.5 text-sm">Value
+            <Input className="text-foreground" value={rule.value} onChange={(e) => onRule({ ...rule, value: e.target.value })} />
+          </label>
+        ) : (
+          <SelectField label="Value" value={rule.value} options={options(rule.field)}
+            placeholder={options(rule.field).length === 0 ? "None yet" : "Choose"}
+            onChange={(value) => onRule({ ...rule, value })} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EditSmartCollection({ collection, onClose }: { collection: SmartCollection; onClose: () => void }) {
+  const refresh = useOrgStore((s) => s.refresh);
+  const [name, setName] = useState(collection.name);
+  const [rule, setRule] = useState<Rule>(() => parseRule(collection.rules) ?? DEFAULT_RULE);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || !rule.value) return setError("Enter a name and a value.");
+    setBusy(true);
+    try {
+      await updateSmartCollection(collection.id, name.trim(), JSON.stringify(rule));
+      refresh();
+      onClose();
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className={`${dialogSurface} sm:max-w-lg`}>
+        <div className="grid gap-1">
+          <DialogTitle>Edit smart collection</DialogTitle>
+          <DialogDescription>Links that match this rule are collected automatically.</DialogDescription>
+        </div>
+        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+          <RuleFields name={name} rule={rule} onName={setName} onRule={setRule} />
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogActions busy={busy} onCancel={onClose} />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function SmartCollections() {
-  const { smart, tags, collections, refresh } = useOrgStore();
+  const { smart, refresh } = useOrgStore();
+  const options = useValueOptions();
   const [name, setName] = useState("");
-  const [rule, setRule] = useState<Rule>({ field: "status", op: "eq", value: "broken" });
-
-  const options = (field: Rule["field"]): [string, string][] =>
-    field === "status" ? ["working", "redirected", "broken", "unchecked"].map((s) => [s, s[0].toUpperCase() + s.slice(1)])
-      : field === "is_favorite" ? [["true", "Yes"], ["false", "No"]]
-      : (field === "tag" ? tags : collections).map((x) => [String(x.id), x.name]);
-  const textual = rule.field === "tag" || rule.field === "collection";
+  const [rule, setRule] = useState<Rule>(DEFAULT_RULE);
+  const [editing, setEditing] = useState<SmartCollection | null>(null);
 
   const summary = (json: string) => {
     const r = parseRule(json);
     if (!r) return "Invalid rule";
-    const value = r.op === "contains" ? r.value : options(r.field).find(([v]) => v === r.value)?.[1] ?? "(deleted)";
+    const value = r.op === "contains" ? `“${r.value}”` : options(r.field).find((o) => o.value === r.value)?.label ?? "(deleted)";
     return `${FIELDS[r.field]} ${OPS[r.op]} ${value}`;
   };
 
@@ -42,35 +123,29 @@ export function SmartCollections() {
   };
 
   return (
-    <div className="flex max-w-xl flex-col gap-4">
-      <h1 className="text-lg font-semibold">Smart Collections</h1>
-      <form onSubmit={submit} className="flex flex-wrap gap-2">
-        <Input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <select aria-label="Field" className={select} value={rule.field}
-          onChange={(e) => { const field = e.target.value as Rule["field"]; setRule({ field, op: "eq", value: options(field)[0]?.[0] ?? "" }); }}>
-          {Object.entries(FIELDS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select aria-label="Operator" className={select} value={rule.op}
-          onChange={(e) => { const op = e.target.value as Rule["op"]; setRule({ ...rule, op, value: op === "contains" ? "" : options(rule.field)[0]?.[0] ?? "" }); }}>
-          {Object.entries(OPS).filter(([v]) => textual || v !== "contains").map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        {rule.op === "contains" ? (
-          <Input aria-label="Value" value={rule.value} onChange={(e) => setRule({ ...rule, value: e.target.value })} />
-        ) : (
-          <select aria-label="Value" className={select} value={rule.value} onChange={(e) => setRule({ ...rule, value: e.target.value })}>
-            {options(rule.field).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        )}
-        <Button type="submit">Create</Button>
+    <div className="flex w-full max-w-2xl flex-col gap-4">
+      <h1 className="text-lg font-semibold tracking-tight">Smart Collections</h1>
+      <form onSubmit={submit} aria-label="New smart collection" className="grid gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground">
+        <RuleFields name={name} rule={rule} onName={setName} onRule={setRule} />
+        <Button type="submit" className="justify-self-end focus-visible:ring-2">Create</Button>
       </form>
-      <ul className="grid gap-1">
-        {smart.map((s) => (
-          <li key={s.id} className="flex items-center justify-between rounded-lg border bg-card p-2 text-sm">
-            <span>{s.name} <span className="text-muted-foreground">{summary(s.rules)}</span></span>
-            <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => void run(() => deleteSmartCollection(s.id))}><Trash2 aria-hidden="true" /></Button>
-          </li>
-        ))}
-      </ul>
+      {smart.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No smart collections yet. Create one above and it appears here.</p>
+      ) : (
+        <ul className="grid gap-2">
+          {smart.map((s) => (
+            <li key={s.id} className="flex items-center gap-2 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-medium">{s.name}</h2>
+                <p className="truncate text-muted-foreground">{summary(s.rules)}</p>
+              </div>
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} className="focus-visible:ring-2" onClick={() => setEditing(s)}><Pencil aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => void run(() => deleteSmartCollection(s.id))}><Trash2 aria-hidden="true" /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && <EditSmartCollection collection={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_sql::DbInstances;
 
-use crate::{Link, check_health, pool, text};
+use crate::{Link, check_health, pool, reminders::fire_reminders, text};
 
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
@@ -31,28 +31,6 @@ pub fn send_notification(app: AppHandle, title: String, body: String) -> Result<
 pub async fn get_broken_links(db: State<'_, DbInstances>) -> Result<Vec<Link>, String> {
     sqlx::query_as("SELECT * FROM links WHERE status = 'broken' AND is_archived = 0 ORDER BY last_checked_at DESC")
         .fetch_all(&pool(&db).await?).await.map_err(text)
-}
-
-#[tauri::command]
-pub async fn update_link_reminder(db: State<'_, DbInstances>, id: i64, reminder_at: Option<String>) -> Result<Link, String> {
-    // strftime normalises the value so that string comparison with "now" is safe.
-    sqlx::query_as("UPDATE links SET reminder_at = strftime('%Y-%m-%dT%H:%M:%fZ', $1) WHERE id = $2 RETURNING *")
-        .bind(reminder_at).bind(id)
-        .fetch_one(&pool(&db).await?).await.map_err(text)
-}
-
-async fn fire_reminders(app: &AppHandle) -> Result<(), String> {
-    let p = pool(&app.state::<DbInstances>()).await?;
-    // Claim and clear in one statement, so a reminder can't fire twice.
-    let due: Vec<Link> = sqlx::query_as("UPDATE links SET reminder_at = NULL WHERE reminder_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING *")
-        .fetch_all(&p).await.map_err(text)?;
-    for link in due {
-        let title = link.custom_title.clone().unwrap_or_else(|| link.title.clone());
-        let body = if title.is_empty() { link.url.clone() } else { title };
-        app.emit("reminder-due", &link).map_err(|e| e.to_string())?;
-        send_notification(app.clone(), "Read later".into(), body)?;
-    }
-    Ok(())
 }
 
 async fn weekly_health(app: &AppHandle) -> Result<(), String> {

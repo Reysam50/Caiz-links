@@ -52,8 +52,8 @@ export interface Link {
   collection_id: number | null;
   custom_title: string | null;
   custom_description: string | null;
+  /** An http(s) URL, or an uploaded file's path relative to AppLocalData. */
   custom_image: string | null;
-  reminder_at: string | null;
 }
 
 /** Returns all saved links, newest first. */
@@ -113,7 +113,14 @@ export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", 
 export const getAutostart = () => invoke<boolean>("get_autostart");
 export const sendNotification = (title: string, body: string) => invoke<void>("send_notification", { title, body });
 export const getBrokenLinks = () => invoke<Link[]>("get_broken_links");
-export const updateLinkReminder = (id: number, reminder_at: string | null) =>
-  invoke<Link>("update_link_reminder", { id, reminderAt: reminder_at });
+export interface Reminder { id: number; link_id: number; remind_at: string; fired: boolean; created_at: string }
+export const getReminders = (linkId: number) => invoke<Reminder[]>("get_reminders", { linkId });
+export const getUpcomingReminders = () => invoke<Reminder[]>("get_upcoming_reminders");
+export const addReminder = (linkId: number, remindAt: string) => invoke<Reminder>("add_reminder", { linkId, remindAt });
+export const deleteReminder = (id: number) => invoke<void>("delete_reminder", { id });
+export const updateLinkUrl = (id: number, url: string) => invoke<Link>("update_link_url", { id, url });
+export const saveUploadImage = (bytes: number[], filename: string) => invoke<string>("save_upload_image", { bytes, filename });
+export const updateSmartCollection = (id: number, name: string, rulesJson: string) =>
+  invoke<SmartCollection>("update_smart_collection", { id, name, rulesJson });
 export const onReminderDue = (handler: (link: Link) => void): Promise<UnlistenFn> =>
   listen<Link>("reminder-due", (event) => handler(event.payload));
