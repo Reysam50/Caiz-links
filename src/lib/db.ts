@@ -129,4 +129,6 @@ export const updateSmartCollection = (id: number, name: string, rulesJson: strin
 export const onReminderDue = (handler: (link: Link) => void): Promise<UnlistenFn> =>
   listen<Link>("reminder-due", (event) => handler(event.payload));
 
-export const checkForUpdates = () => invoke<string>("check_for_updates");
+export const checkForUpdates = () => invoke<{ version: string; notes: string } | null>("check_for_updates");
+export const installUpdate = () => invoke<void>("install_update");
+export const restartApp = () => invoke<void>("restart_app");
