@@ -4,7 +4,14 @@
 
 CaizLink is a cross-platform desktop application that lets you save, organize, and search your links with zero latency and 100% privacy. Built for those who are tired of slow, cloud-dependent SaaS bookmark managers.
 
-![CaizLink Dashboard](./assets/dashboard-screenshot.png)
+![CaizLink Dashboard](./assets/image1.png)
+![CaizLink Dashboard](./assets/image2.png)
+![CaizLink Dashboard](./assets/image3.png)
+![CaizLink Dashboard](./assets/image4.png)
+![CaizLink Dashboard](./assets/image5.png)
+![CaizLink Dashboard](./assets/image6.png)
+![CaizLink Dashboard](./assets/image7.png)
+![CaizLink Dashboard](./assets/image8.png)
 
 ## ✨ Key Features
 
