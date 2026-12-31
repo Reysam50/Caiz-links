@@ -70,7 +70,8 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
       toast.success("Screenshot updated");
     } catch (error) {
       console.error("Failed to refresh link", error);
-      toast.error("Couldn't refresh screenshot");
+      // Show a clean, user-friendly error message instead of the raw backend error
+      toast.error("Couldn't refresh screenshot. The site may be unavailable.");
     } finally {
       setIsRefreshing(false);
     }
@@ -123,7 +124,7 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
             <div className="min-w-0 space-y-1">
               <AlertDialog.Title className="text-base font-medium">Delete this link?</AlertDialog.Title>
               <AlertDialog.Description className="break-words text-sm text-muted-foreground">
-                “{title}” and its screenshot will be removed. This can’t be undone.
+                "{title}" and its screenshot will be removed. This can't be undone.
               </AlertDialog.Description>
             </div>
             <div className="flex justify-end gap-2">

@@ -98,7 +98,8 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           >
             {displayDescription(link)}
           </p>
-        )}        {link.notes && <Notes text={link.notes} preview />}
+        )}
+        {link.notes && <Notes text={link.notes} preview />}
         {link.status === "broken" && (
           <p className="text-xs text-destructive">{link.http_status ? `HTTP ${link.http_status}` : "No response"}</p>
         )}

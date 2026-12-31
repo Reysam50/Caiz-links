@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export type ActiveView =
   | "dashboard" | "library" | "pinned" | "favourites" | "recent" | "visited" | "archived" | "broken"
-  | "collections" | "tags" | "health" | "import" | "settings" | "smart";
+  | "collections" | "tags" | "health" | "import" | "settings" | "smart" | "guide";
 
 export type ViewMode = "grid" | "list" | "compact";
 export type SortBy = "created_at" | "title" | "last_visited_at";

@@ -1,7 +1,4 @@
-import {
-  Archive, ArrowDownUp, ChevronDown, Sparkles, Clock, Folder, Hash, History, House, Link2,
-  Moon, Pin, Plus, Search, Settings, Star, Sun, Unlink, X, type LucideIcon,
-} from "lucide-react";
+import { Archive, ArrowDownUp, BookOpen, ChevronDown, Sparkles, Clock, Folder, Hash, History, House, Link2, Moon, Pin, Plus, Search, Settings, Star, Sun, Unlink, X, type LucideIcon } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import type { ReactNode } from "react";
 
@@ -172,14 +169,14 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
       <SidebarFooter className="border-t p-2">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton className={navButtonClass} onClick={onToggleTheme}>
+            <SidebarMenuButton className="focus-visible:ring-2" onClick={onToggleTheme}>
               {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
               <span>{isDark ? "Light mode" : "Dark mode"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className={navButtonClass}
+              className="focus-visible:ring-2"
               isActive={activeView === "settings"}
               onClick={() => navigate("settings")}
             >
@@ -188,7 +185,18 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <SidebarTrigger className="self-end" aria-label="Collapse sidebar" />
+        <div className="flex items-center justify-between">
+          <SidebarMenuButton 
+            className="focus-visible:ring-2" 
+            isActive={activeView === "guide"} 
+            onClick={() => navigate("guide")}
+            aria-label="Open User Guide"
+          >
+            <BookOpen aria-hidden="true" />
+            <span>Guide</span>
+          </SidebarMenuButton>
+          <SidebarTrigger aria-label="Collapse sidebar" />
+        </div>
       </SidebarFooter>
     </Sidebar>
   );

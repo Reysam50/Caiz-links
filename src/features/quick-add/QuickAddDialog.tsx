@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { saveLinkToDb } from "@/lib/db";
 
 interface QuickAddDialogProps {
@@ -61,26 +60,46 @@ function QuickAddForm({
     event.preventDefault();
     if (!canSave) return;
 
+    // Close the dialog immediately so the user can continue working
+    onOpenChange(false);
     setIsSaving(true);
+
+    // Generate a unique toast ID for this save operation
+    const toastId = `save-${Date.now()}`;
+    
+    // Show the "Saving..." toast immediately
+    toast("Saving link & capturing screenshot...", {
+      id: toastId,
+      duration: Infinity,
+      cancel: {
+        label: "Close",
+        onClick: () => toast.dismiss(toastId),
+      },
+    });
+
     try {
       const { saved, offline } = await saveLinkToDb(url.href);
+
       if (!saved) {
-        toast.info("That link is already in your library");
+        toast.error("That link is already in your library", { id: toastId });
+      } else if (offline) {
+        toast.success("Saved in offline mode. You can refresh the screenshot later.", {
+          id: toastId,
+          duration: 3000,
+        });
       } else {
-        if (offline) {
-          toast.info("Saved in offline mode. You can refresh the screenshot later.");
-        } else {
-          toast.success("Link saved");
-        }
-        onSaved();
+        toast.success("Link saved successfully!", {
+          id: toastId,
+          duration: 3000,
+        });
       }
-      // The user may have closed the dialog while the page was loading.
-      if (isMounted.current) onOpenChange(false);
+
+      onSaved();
     } catch (error) {
       console.error("Failed to save link", error);
-      toast.error("Couldn't save the link. Please try again.");
+      toast.error("Couldn't save the link. Please try again.", { id: toastId });
     } finally {
-      setIsSaving(false);
+      if (isMounted.current) setIsSaving(false);
     }
   };
 
@@ -101,8 +120,6 @@ function QuickAddForm({
       />
 
       <div aria-live="polite" aria-busy={isSaving} className="min-h-16">
-
-
         {url && !isSaving && (
           <div className="flex items-center gap-3 rounded-lg border p-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
@@ -161,7 +178,7 @@ export function QuickAddDialog({
             <div className="space-y-1">
               <DialogTitle>Quick Add Link</DialogTitle>
               <DialogDescription>
-                Caiz-links will automatically fetch the title and a screenshot.
+                Caiz-link will automatically fetch the title and a screenshot.
               </DialogDescription>
             </div>
             <QuickAddForm onOpenChange={onOpenChange} onSaved={onSaved} />

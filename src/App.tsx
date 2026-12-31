@@ -30,7 +30,8 @@ import { listen } from "@tauri-apps/api/event";
 import { matches, parseRule } from "@/lib/smart";
 import { getSmartCollections, getUpcomingReminders, onClipboardDetected, onReminderDue, saveLinkToDb } from "@/lib/db";
 import { useUiStore } from "@/stores/uiStore";
-import { Link2, Loader2 } from "lucide-react";
+import { UserGuide } from "@/features/guide/UserGuide";
+import { isQuickAddShortcut } from "@/lib/platform";
 
 const NO_STATS: Stats = {
   links: 0, collections: 0, tags: 0, pinned: 0, archived: 0, favourites: 0, visited: 0,
@@ -62,7 +63,6 @@ export default function App() {
   );
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-
 
   const [links, setLinks] = useState<Link[]>([]);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
@@ -127,7 +127,6 @@ export default function App() {
       setHasLoadError(false);
     } catch (error) {
       console.error("Failed to load links", error);
-      setHasLoadError(true);
       toast.error("Couldn't load your links.");
     } finally {
       setIsLoadingLinks(false);
@@ -180,14 +179,22 @@ export default function App() {
     const url = data.split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
     if (!url || !/^https?:\/\//i.test(url) || !URL.canParse(url) || new URL(url).hostname.endsWith("localhost")) return;
     
-    // 1. Show immediate feedback
     const toastId = `save-${Date.now()}`;
-    toast("Saving link & capturing screenshot...", { id: toastId, duration: Infinity });
+    toast("Saving link & capturing screenshot...", { 
+      id: toastId, 
+      duration: Infinity,
+      cancel: {
+        label: "Close",
+        onClick: () => toast.dismiss(toastId),
+      },
+    });
 
     try {
       const { saved } = await saveLinkToDb(url);
-      // 2. Update the same toast when done
-      toast.success(saved ? "Link saved successfully!" : "Already in your library", { id: toastId });
+      toast.success(saved ? "Link saved successfully!" : "Already in your library", { 
+        id: toastId,
+        duration: 3000,
+      });
       await loadLinks();
     } catch (error) {
       console.error("Failed to save dropped link", error);
@@ -196,17 +203,35 @@ export default function App() {
   };
 
   useEffect(() => {
+    // Restore the in-app Ctrl+K / Cmd+K shortcut
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isQuickAddShortcut(event)) return;
+      event.preventDefault();
+      setIsDialogOpen((open) => !open);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
     void applyPrefs();
     // A URL copied while the window was in the background, offered when it regains focus.
     let pendingUrl: string | null = null;
     const offerToSave = (url: string) => {
       const save = async () => {
         const toastId = `save-${Date.now()}`;
-        toast("Saving link & capturing screenshot...", { id: toastId, duration: Infinity });
+        toast("Saving link & capturing screenshot...", { 
+          id: toastId, 
+          duration: Infinity,
+          cancel: {
+            label: "Cancel",
+            onClick: () => toast.dismiss(toastId),
+          },
+        });
         
         try {
           const { saved } = await saveLinkToDb(url);
-          toast.success(saved ? "Link saved successfully!" : "Already in your library", { id: toastId });
+          toast.success(saved ? "Link saved successfully!" : "Already in your library", { 
+            id: toastId,
+            duration: 3000,
+          });
           await loadLinks();
         } catch (error) {
           console.error("Failed to save link", error);
@@ -239,6 +264,7 @@ export default function App() {
       }),
     ];
     return () => {
+      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("focus", onFocus);
       listeners.forEach((l) => void l.then((stop) => stop()));
     };
@@ -286,7 +312,7 @@ export default function App() {
                 </div>
               ) : hasLoadError && links.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
-                  <p className="text-sm text-muted-foreground">Your links couldn’t be loaded.</p>
+                  <p className="text-sm text-muted-foreground">Your links couldn't be loaded.</p>
                   <Button variant="outline" onClick={() => void loadLinks()}>
                     Try again
                   </Button>
@@ -295,6 +321,8 @@ export default function App() {
                 <Dashboard links={links} stats={stats} actions={{ onDelete: loadLinks, onOpen: handleOpen, onRefreshed: handleRefreshed, ensureFeatures }} />
               ) : activeView === "settings" ? (
                 <SettingsView />
+              ) : activeView === "guide" ? (
+                <UserGuide />
               ) : activeView === "import" ? (
                 <ImportExport />
               ) : activeView === "smart" && activeSmartId === null ? (
@@ -311,7 +339,7 @@ export default function App() {
                       Your library is empty
                     </h1>
                     <p className="max-w-xs text-sm text-muted-foreground leading-relaxed">
-                      Paste any URL and Caiz Links will fetch its title, description,
+                      Paste any URL and CaizLink will fetch its title, description,
                       and a screenshot automatically.
                     </p>
                   </div>
