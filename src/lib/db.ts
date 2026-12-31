@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+
+
+
+
 export interface SaveOutcome {
   /** False when the URL was already in the library. */
   saved: boolean;
@@ -124,3 +128,5 @@ export const updateSmartCollection = (id: number, name: string, rulesJson: strin
   invoke<SmartCollection>("update_smart_collection", { id, name, rulesJson });
 export const onReminderDue = (handler: (link: Link) => void): Promise<UnlistenFn> =>
   listen<Link>("reminder-due", (event) => handler(event.payload));
+
+export const checkForUpdates = () => invoke<string>("check_for_updates");

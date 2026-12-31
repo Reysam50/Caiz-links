@@ -1,4 +1,4 @@
-import { BookOpen, Clock, Command, Download, Folder, Hash, Image, Link2, Search, Settings, Sparkles, Star, Trash2, Upload } from "lucide-react";
+import { BookOpen, Folder, Link2, Search, Settings, Sparkles, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/stores/uiStore";
 

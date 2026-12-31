@@ -8,6 +8,8 @@
     "opener:default",
     "sql:default",
     "notification:default",
-    "autostart:default"
+    "autostart:default",
+    "dialog:default",
+    "updater:default"
   ]
 }

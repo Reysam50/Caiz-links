@@ -3,9 +3,11 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_sql::DbInstances;
-
+use tauri_plugin_updater::UpdaterExt;
 use crate::{Link, check_health, pool, reminders::fire_reminders, text};
+
 
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
@@ -40,7 +42,6 @@ async fn weekly_health(app: &AppHandle) -> Result<(), String> {
     if !stale {
         return Ok(());
     }
-    // When offline, every link would look broken. Try again next time.
     let probe = reqwest::Client::new().head("https://example.com").timeout(Duration::from_secs(10));
     if probe.send().await.is_err() {
         return Ok(());
@@ -49,7 +50,6 @@ async fn weekly_health(app: &AppHandle) -> Result<(), String> {
         .fetch_all(&p).await.map_err(text)?;
     let mut broken = 0;
     for (id, url) in links {
-        // A link deleted or invalid mid-run is skipped.
         if check_health(&p, id, &url).await.is_ok_and(|l| l.status == "broken") {
             broken += 1;
         }
@@ -66,7 +66,6 @@ async fn weekly_health(app: &AppHandle) -> Result<(), String> {
 pub fn start(app: AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        // Give the window time to start listening.
         tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
             if let Err(error) = fire_reminders(&handle).await {
@@ -83,4 +82,56 @@ pub fn start(app: AppHandle) {
             tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
         }
     });
+}
+
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<String, String> {
+    eprintln!("Checking for updates...");
+    
+    match app.updater_builder().build() {
+        Ok(updater) => {
+            eprintln!("Updater built successfully, checking for updates...");
+            
+            match updater.check().await {
+                Ok(Some(update)) => {
+                    eprintln!("Update available: {}", update.version);
+                    
+                    match update.download_and_install(|_, _| {}, || {}).await {
+                        Ok(_) => {
+                            eprintln!("Update downloaded and installed, showing dialog...");
+                            
+                            let _ = app.dialog()
+                                .message("A new version of CaizLink has been installed. Please restart the app to apply the updates.")
+                                .title("Update Ready")
+                                .buttons(tauri_plugin_dialog::MessageDialogButtons::Ok)
+                                .show(|_| {});
+                            
+                            eprintln!("Restarting app...");
+                            let _ = app.restart();
+                            
+                            // app.restart() never returns, but we need to satisfy the type checker
+                            #[allow(unreachable_code)]
+                            Ok("Update installed successfully".to_string())
+                        }
+                        Err(e) => {
+                            eprintln!("Failed to install update: {}", e);
+                            Err(format!("Failed to install update: {}", e))
+                        }
+                    }
+                }
+                Ok(None) => {
+                    eprintln!("No update available, already on latest version");
+                    Ok("You are already on the latest version".to_string())
+                }
+                Err(e) => {
+                    eprintln!("Failed to check for updates: {}", e);
+                    Err(format!("Failed to check for updates: {}", e))
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("Failed to build updater: {}", e);
+            Err(format!("Failed to build updater: {}", e))
+        }
+    }
 }

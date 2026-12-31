@@ -593,6 +593,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_sql::Builder::new()
                 .add_migrations(DB_URL, migrations)
@@ -604,6 +605,14 @@ pub fn run() {
             extras::tray(app)?;
             extras::watch_clipboard(app.handle().clone());
             polish::start(app.handle().clone());
+            let _ = polish::check_for_updates(app.handle().clone());
+
+                if std::env::args().any(|arg| arg == "--autostart") {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                }
+
             Ok(())
         })
         .on_window_event(extras::on_close)
@@ -632,6 +641,7 @@ pub fn run() {
             polish::get_autostart,
             polish::send_notification,
             polish::get_broken_links,
+            polish::check_for_updates,
             reminders::get_reminders,
             reminders::get_upcoming_reminders,
             reminders::add_reminder,
