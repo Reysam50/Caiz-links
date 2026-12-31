@@ -128,8 +128,8 @@ export function LinkEditDialog({ link, open, onOpenChange, onSaved }: Props) {
           <div className="grid gap-1.5">
             <span>Image</span>
             {file || uploaded ? (
-              <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-2 py-1">
-                <span className="min-w-0 flex-1 truncate">{file?.name ?? "Using your uploaded screenshot"}</span>
+            <div className="flex min-w-0 w-full items-center gap-2 rounded-md border border-border bg-muted px-2 py-1">
+              <span className="min-w-0 flex-1 truncate">{file?.name ?? "Using your uploaded screenshot"}</span>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove uploaded image" className="focus-visible:ring-2"
                   onClick={() => { if (file) setFile(null); else setImage(""); }}>
                   <X aria-hidden="true" />

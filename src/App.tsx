@@ -30,6 +30,7 @@ import { listen } from "@tauri-apps/api/event";
 import { matches, parseRule } from "@/lib/smart";
 import { getSmartCollections, getUpcomingReminders, onClipboardDetected, onReminderDue, saveLinkToDb } from "@/lib/db";
 import { useUiStore } from "@/stores/uiStore";
+import { Link2, Loader2 } from "lucide-react";
 
 const NO_STATS: Stats = {
   links: 0, collections: 0, tags: 0, pinned: 0, archived: 0, favourites: 0, visited: 0,
@@ -177,15 +178,20 @@ export default function App() {
     event.preventDefault();
     const data = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
     const url = data.split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
-    // Ignore the app's own images, which are served from *.localhost.
     if (!url || !/^https?:\/\//i.test(url) || !URL.canParse(url) || new URL(url).hostname.endsWith("localhost")) return;
+    
+    // 1. Show immediate feedback
+    const toastId = `save-${Date.now()}`;
+    toast("Saving link & capturing screenshot...", { id: toastId, duration: Infinity });
+
     try {
       const { saved } = await saveLinkToDb(url);
-      toast.success(saved ? "Link saved" : "Already in your library");
+      // 2. Update the same toast when done
+      toast.success(saved ? "Link saved successfully!" : "Already in your library", { id: toastId });
       await loadLinks();
     } catch (error) {
       console.error("Failed to save dropped link", error);
-      toast.error("Couldn't save the link.");
+      toast.error("Couldn't save the link.", { id: toastId });
     }
   };
 
@@ -195,16 +201,25 @@ export default function App() {
     let pendingUrl: string | null = null;
     const offerToSave = (url: string) => {
       const save = async () => {
+        const toastId = `save-${Date.now()}`;
+        toast("Saving link & capturing screenshot...", { id: toastId, duration: Infinity });
+        
         try {
           const { saved } = await saveLinkToDb(url);
-          toast.success(saved ? "Link saved" : "Already in your library");
+          toast.success(saved ? "Link saved successfully!" : "Already in your library", { id: toastId });
           await loadLinks();
         } catch (error) {
           console.error("Failed to save link", error);
-          toast.error("Couldn't save the link.");
+          toast.error("Couldn't save the link.", { id: toastId });
         }
       };
-      toast(`URL copied: ${url}. Save to Caiz Links?`, { id: "clipboard", duration: 10000, action: { label: "Save", onClick: () => void save() } });
+      
+      toast(`New link detected from ${new URL(url).hostname}. Save to CaizLink?`, { 
+        id: "clipboard", 
+        duration: 10000, 
+        closeButton: true,
+        action: { label: "Save", onClick: () => void save() } 
+      });
     };
     const onFocus = () => {
       if (pendingUrl) offerToSave(pendingUrl);

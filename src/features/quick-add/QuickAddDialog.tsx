@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { MotionConfig, motion } from "framer-motion";
-import { Link2 } from "lucide-react";
+import { Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -101,16 +101,7 @@ function QuickAddForm({
       />
 
       <div aria-live="polite" aria-busy={isSaving} className="min-h-16">
-        {url && isSaving && (
-          <div className="flex items-center gap-3 rounded-lg border p-3">
-            <span className="sr-only">Fetching metadata</span>
-            <Skeleton className="size-10 shrink-0" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-3.5 w-2/3" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
-        )}
+
 
         {url && !isSaving && (
           <div className="flex items-center gap-3 rounded-lg border p-3">
@@ -135,8 +126,15 @@ function QuickAddForm({
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
           Close
         </Button>
-        <Button type="submit" disabled={!canSave}>
-          {isSaving ? "Saving…" : "Save Link"}
+        <Button type="submit" disabled={!canSave || isSaving}>
+          {isSaving ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              Saving...
+            </>
+          ) : (
+            "Save Link"
+          )}
         </Button>
       </div>
     </form>

@@ -164,7 +164,17 @@ pub fn watch_clipboard(app: AppHandle) {
             let Some(DbPool::Sqlite(p)) = instances.get(crate::DB_URL) else { continue };
             if matches!(link_exists(p, &url).await, Ok(false)) {
                 let _ = app.emit("clipboard-url-detected", &url);
-                if let Err(error) = app.notification().builder().title("Link detected").body(&url).show() {
+                
+                // Extract just the domain (e.g., "github.com") so the OS doesn't make it a clickable link
+                let domain = reqwest::Url::parse(&url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_else(|| "website".to_string());
+
+                if let Err(error) = app.notification().builder()
+                    .title("Save to CaizLink?")
+                    .body(&format!("New link copied from {}", domain))
+                    .show() {
                     eprintln!("couldn't show clipboard notification: {error}");
                 }
             }

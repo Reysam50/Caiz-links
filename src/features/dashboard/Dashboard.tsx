@@ -1,4 +1,4 @@
-import { ChevronRight, Clock, Folder, Hash, House, LayoutGrid, Link2, List, Pencil, Pin, Rows3, Star, Archive, type LucideIcon } from "lucide-react";
+import { ChevronRight, Clock, Folder, Hash, House, LayoutGrid, Link2, List, Pin, Rows3, Star, Archive, type LucideIcon } from "lucide-react";
 import { useUiStore, type ViewMode } from "@/stores/uiStore";
 
 import { LinkCard } from "@/components/link/LinkCard";

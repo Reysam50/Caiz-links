@@ -1,5 +1,5 @@
 import {
-  Archive, ArrowDownUp, ChevronDown, Sparkles, Clock, Ellipsis, Folder, Hash, History, House, Link2,
+  Archive, ArrowDownUp, ChevronDown, Sparkles, Clock, Folder, Hash, History, House, Link2,
   Moon, Pin, Plus, Search, Settings, Star, Sun, Unlink, X, type LucideIcon,
 } from "lucide-react";
 import { Collapsible } from "radix-ui";

@@ -91,8 +91,14 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           <Link2 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{host}</span>
         </p>
-        {displayDescription(link) && <p className="line-clamp-2 text-xs text-muted-foreground">{displayDescription(link)}</p>}
-        {link.notes && <Notes text={link.notes} preview />}
+        {displayDescription(link) && (
+          <p 
+            className="relative z-20 line-clamp-2 text-xs text-muted-foreground" 
+            title={displayDescription(link)}
+          >
+            {displayDescription(link)}
+          </p>
+        )}        {link.notes && <Notes text={link.notes} preview />}
         {link.status === "broken" && (
           <p className="text-xs text-destructive">{link.http_status ? `HTTP ${link.http_status}` : "No response"}</p>
         )}
