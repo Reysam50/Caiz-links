@@ -212,8 +212,6 @@ export default function App() {
     window.addEventListener("keydown", handleKeyDown);
 
     void applyPrefs();
-    // A URL copied while the window was in the background, offered when it regains focus.
-    let pendingUrl: string | null = null;
     const offerToSave = (url: string) => {
       const save = async () => {
         const toastId = `save-${Date.now()}`;
@@ -239,18 +237,14 @@ export default function App() {
         }
       };
       
-      toast(`New link detected from ${new URL(url).hostname}. Save to CaizLink?`, { 
-        id: "clipboard", 
-        duration: 10000, 
+      toast(`New link detected from ${new URL(url).hostname}. Save to CaizLink?`, {
+        id: "clipboard",
+        // In the background, keep the toast until the user comes back to it.
+        duration: document.hasFocus() ? 10000 : Infinity,
         closeButton: true,
-        action: { label: "Save", onClick: () => void save() } 
+        action: { label: "Save", onClick: () => void save() },
       });
     };
-    const onFocus = () => {
-      if (pendingUrl) offerToSave(pendingUrl);
-      pendingUrl = null;
-    };
-    window.addEventListener("focus", onFocus);
     const listeners = [
       listen("links-changed", () => void loadLinks()),
       onReminderDue((link) => {
@@ -258,14 +252,10 @@ export default function App() {
         void loadLinks();
       }),
       listen("quick-add", () => setIsDialogOpen(true)),
-      onClipboardDetected((url) => {
-        if (document.hasFocus()) offerToSave(url);
-        else pendingUrl = url;
-      }),
+      onClipboardDetected(offerToSave),
     ];
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("focus", onFocus);
       listeners.forEach((l) => void l.then((stop) => stop()));
     };
   }, [loadLinks]);
@@ -313,7 +303,7 @@ export default function App() {
               ) : hasLoadError && links.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
                   <p className="text-sm text-muted-foreground">Your links couldn't be loaded.</p>
-                  <Button variant="outline" onClick={() => void loadLinks()}>
+                  <Button variant="outline" onClick={() => void loadLinks()} aria-label="Try loading links again">
                     Try again
                   </Button>
                 </div>
@@ -362,7 +352,7 @@ export default function App() {
                       title="No links match"
                       description="Try adjusting your search or filters."
                     >
-                      <Button variant="outline" onClick={() => { setSearchQuery(""); clearFilters(); }}>
+                      <Button variant="outline" onClick={() => { setSearchQuery(""); clearFilters(); }} aria-label="Clear search and filters">
                         Clear search and filters
                       </Button>
                     </EmptyState>

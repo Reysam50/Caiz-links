@@ -601,11 +601,11 @@ pub fn run() {
         )
         .manage(browser_setup::DownloadState::default())
         .manage(extras::Prefs::default())
+        .manage(polish::UpdateState::default())
         .setup(|app| {
             extras::tray(app)?;
             extras::watch_clipboard(app.handle().clone());
             polish::start(app.handle().clone());
-            let _ = polish::check_for_updates(app.handle().clone());
 
                 if std::env::args().any(|arg| arg == "--autostart") {
                     if let Some(window) = app.get_webview_window("main") {
@@ -643,8 +643,7 @@ pub fn run() {
             polish::get_broken_links,
             polish::check_for_updates,
             polish::install_update,  
-            polish::restart_app,   
-            polish::check_for_updates,
+            polish::restart_app,
             reminders::get_reminders,
             reminders::get_upcoming_reminders,
             reminders::add_reminder,

@@ -153,12 +153,15 @@ pub fn check_clipboard() -> Result<Option<String>, String> { read_clipboard() }
 
 pub fn watch_clipboard(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut last = String::new();
+        // None until the first read, so text copied before monitoring began is ignored.
+        let mut seen: Option<Option<String>> = None;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            if !app.state::<Prefs>().clipboard.load(Relaxed) { continue; }
-            let Ok(Ok(Some(url))) = tauri::async_runtime::spawn_blocking(read_clipboard).await else { continue };
-            if url == last { continue; }
+            if !app.state::<Prefs>().clipboard.load(Relaxed) { seen = None; continue; }
+            let Ok(Ok(current)) = tauri::async_runtime::spawn_blocking(read_clipboard).await else { continue };
+            let Some(previous) = seen.replace(current.clone()) else { continue };
+            if current == previous { continue; }
+            let Some(url) = current else { continue };
             let instances = app.state::<DbInstances>();
             let instances = instances.0.read().await;
             let Some(DbPool::Sqlite(p)) = instances.get(crate::DB_URL) else { continue };
@@ -178,7 +181,6 @@ pub fn watch_clipboard(app: AppHandle) {
                     eprintln!("couldn't show clipboard notification: {error}");
                 }
             }
-            last = url;
         }
     });
 }
