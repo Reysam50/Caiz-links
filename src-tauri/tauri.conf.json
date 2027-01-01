@@ -47,7 +47,7 @@
     "updater": {
       "active": true,
       "endpoints": [
-        "https://github.com/CaizWork/CaizLinks/releases/latest/download/latest.json"
+        "https://github.com/Reysam50/Caiz-links/releases/latest/download/latest.json"
       ],
       "dialog": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE4QjQwNEJCODFBNThDNEQKUldSTmpLV0J1d1MwR09SSFNjYnV6c1ZQd2Niekc3RzBhbUV5eXdlYUI2aXE5Yk9zWHhwYUNsSlQK"
