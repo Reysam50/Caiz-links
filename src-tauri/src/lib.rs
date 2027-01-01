@@ -237,31 +237,34 @@ async fn delete_link(
 ) -> Result<(), String> {
     {
         let instances = instances.0.read().await;
-        let DbPool::Sqlite(pool) = instances
-            .get(DB_URL)
-            .ok_or("Database is not loaded. Check plugins.sql.preload in tauri.conf.json")?;
+        let DbPool::Sqlite(pool) = instances.get(DB_URL).ok_or(DB_NOT_LOADED)?;
         let custom: Option<(Option<String>,)> =
             sqlx::query_as("SELECT custom_image FROM links WHERE id = $1")
                 .bind(id)
                 .fetch_optional(pool)
                 .await
                 .map_err(|error| error.to_string())?;
+
+        // All or nothing: returning early drops the transaction, which rolls it back.
+        let mut tx = pool.begin().await.map_err(text)?;
         // SQLite can reuse a deleted id, so leftover reminders would attach to a new link.
         sqlx::query("DELETE FROM reminders WHERE link_id = $1")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
         sqlx::query("DELETE FROM link_tags WHERE link_id = $1")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
         sqlx::query("DELETE FROM links WHERE id = $1")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(text)?;
+        tx.commit().await.map_err(text)?;
+
         uploads::remove_if_unused(&app, pool, custom.and_then(|row| row.0).as_deref()).await;
     }
 
@@ -460,7 +463,7 @@ async fn update_link_url(db: State<'_, DbInstances>, id: i64, url: String) -> Re
     }
     let p = pool(&db).await?;
     const TAKEN: &str = "Another link already uses that address";
-    // The edited address is kept as typed, so a site that needs "www." can be corrected here.
+    // The edited address is stored as typed; normalizing is only for the comparison.
     let others: Vec<(String,)> = sqlx::query_as("SELECT url FROM links WHERE id != $1")
         .bind(id).fetch_all(&p).await.map_err(text)?;
     let target = extras::normalize_url(url);

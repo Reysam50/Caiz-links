@@ -115,7 +115,6 @@ export const onClipboardDetected = (handler: (url: string) => void): Promise<Unl
 
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const getAutostart = () => invoke<boolean>("get_autostart");
-export const sendNotification = (title: string, body: string) => invoke<void>("send_notification", { title, body });
 export const getBrokenLinks = () => invoke<Link[]>("get_broken_links");
 export interface Reminder { id: number; link_id: number; remind_at: string; fired: boolean; created_at: string }
 export const getReminders = (linkId: number) => invoke<Reminder[]>("get_reminders", { linkId });
