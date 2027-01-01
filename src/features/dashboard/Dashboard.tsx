@@ -1,5 +1,5 @@
 import { ChevronRight, Clock, Folder, Hash, House, LayoutGrid, Link2, List, Pin, Rows3, Star, Archive, type LucideIcon } from "lucide-react";
-import { useUiStore, type ViewMode } from "@/stores/uiStore";
+import { useUiStore, type ActiveView, type ViewMode } from "@/stores/uiStore";
 
 import { LinkCard } from "@/components/link/LinkCard";
 import { LinkListRow } from "@/components/link/LinkListRow";
@@ -22,10 +22,16 @@ interface DashboardProps {
   actions: CardActions;
 }
 
+interface StatCard {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+}
+
 interface RowProps {
   title: string;
   icon: LucideIcon;
-  view: string;
+  view: ActiveView;
   links: Link[];
   empty: string;
   actions: CardActions;
@@ -43,7 +49,7 @@ function Row({ title, icon: Icon, view, links, empty, actions }: RowProps) {
           <Icon className="size-4 text-primary" aria-hidden="true" />
           {title}
         </h2>
-        <Button variant="ghost" size="sm" className="focus-visible:ring-2" onClick={() => setView(view as any)} aria-label={`View all ${title}`}>
+        <Button variant="ghost" size="sm" className="focus-visible:ring-2" onClick={() => setView(view)} aria-label={`View all ${title}`}>
           View All
           <ChevronRight aria-hidden="true" />
         </Button>
@@ -62,7 +68,7 @@ function Row({ title, icon: Icon, view, links, empty, actions }: RowProps) {
 }
 
 export function Dashboard({ links, stats, actions }: DashboardProps) {
-  const cards = [
+  const cards: StatCard[] = [
     { label: "Links", value: stats.links, icon: Link2 },
     { label: "Collections", value: stats.collections, icon: Folder },
     { label: "Tags", value: stats.tags, icon: Hash },
@@ -86,7 +92,7 @@ export function Dashboard({ links, stats, actions }: DashboardProps) {
           Dashboard
         </h1>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={`Current view: ${viewMode}. Click to change.`} onClick={cycleView}>
+          <Button variant="ghost" size="icon-sm" className="focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Current view: ${viewMode}. Click to change.`} onClick={cycleView}>
             {viewMode === "grid" ? <LayoutGrid aria-hidden="true" /> : viewMode === "list" ? <List aria-hidden="true" /> : <Rows3 aria-hidden="true" />}
           </Button>
         </div>

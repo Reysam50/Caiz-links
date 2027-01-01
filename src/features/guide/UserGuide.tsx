@@ -106,7 +106,7 @@ export function UserGuide() {
         <div className="rounded-xl border border-border bg-muted/50 p-6 text-center">
           <h3 className="mb-2 text-lg font-semibold text-foreground">Need more help?</h3>
           <p className="mb-4 text-sm text-muted-foreground">Found a bug or have a feature request? Let us know on GitHub.</p>
-          <Button variant="outline" onClick={() => window.open("https://github.com/your-username/caiz-links/issues", "_blank")}>
+          <Button variant="outline" onClick={() => window.open("https://github.com/CaizWork/CaizLinks/issues", "_blank")}>
             Open an Issue
           </Button>
         </div>

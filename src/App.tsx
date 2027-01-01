@@ -13,7 +13,7 @@ import { LinkCard } from "@/components/link/LinkCard";
 import { DownloadProgress } from "@/components/setup/DownloadProgress";
 import { useFeatureDownload } from "@/hooks/use-feature-download";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCollectionsFromDb, getTagsFromDb, getAllLinkTagsFromDb, getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Stats, type Tag } from "@/lib/db";
+import { getCollectionsFromDb, getTagsFromDb, getAllLinkTagsFromDb, getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Tag } from "@/lib/db";
 import { MotionConfig } from "framer-motion";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AppSidebar } from "@/components/shell/AppSidebar";
@@ -34,10 +34,6 @@ import { UserGuide } from "@/features/guide/UserGuide";
 import { isQuickAddShortcut } from "@/lib/platform";
 import { useUpdateListener } from "@/hooks/use-updater";
 import { forgetDeleted, usePendingDelete } from "@/lib/pending-delete";
-
-const NO_STATS: Stats = {
-  links: 0, collections: 0, tags: 0, pinned: 0, archived: 0, favourites: 0, visited: 0,
-};
 
 const LINK_VIEWS = {
   smart: { title: "Smart Collection", icon: Sparkles, empty: "No links match this rule yet." },
@@ -70,11 +66,11 @@ export default function App() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  const [allLinks, setLinks] = useState<Link[]>([]);
+  const allLinks = useOrgStore((s) => s.links);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
 
-  const [storedStats, setStats] = useState<Stats>(NO_STATS);
+  const storedStats = useOrgStore((s) => s.stats);
   // Links awaiting deletion are left out of every list and count.
   const hiddenIds = usePendingDelete((s) => s.ids);
   const links = useMemo(() => allLinks.filter((l) => !hiddenIds.includes(l.id)), [allLinks, hiddenIds]);
@@ -112,8 +108,7 @@ export default function App() {
   const linkView =
     activeView in LINK_VIEWS ? LINK_VIEWS[activeView as keyof typeof LINK_VIEWS] : null;
   const viewLinks = useMemo(() => {
-    const base = linksForView(activeView, links);
-    if (activeView === "collections") return base.filter((l) => l.collection_id === activeCollectionId);
+    const base = linksForView(activeView, links, { collections, activeCollectionId });
     if (activeView === "tags") return base.filter((l) => linkTags[l.id]?.some((t) => t.id === activeTagId));
     if (activeView === "smart") {
       const rule = parseRule(smart.find((s) => s.id === activeSmartId)?.rules ?? "");
@@ -142,7 +137,8 @@ export default function App() {
   );
   const Item = viewMode === "list" ? LinkListRow : viewMode === "compact" ? LinkCompactRow : LinkCard;
 
-  const loadLinks = useCallback(async () => {
+  const loadLinks = useCallback(async function load(): Promise<void> {
+    const revision = useOrgStore.getState().toggleRevision;
     try {
       const [nextLinks, nextStats] = await Promise.all([getLinksFromDb(), getStatsFromDb()]);
       const [nextCollections, nextTags, pairs] = await Promise.all([
@@ -158,11 +154,12 @@ export default function App() {
       }
       const reminders: Record<number, string[]> = {};
       for (const r of await getUpcomingReminders()) (reminders[r.link_id] ??= []).push(r.remind_at);
-      useOrgStore.setState({ smart: await getSmartCollections(), reminders });
-      useOrgStore.setState({ collections: nextCollections, tags: nextTags, linkTags });
-      setLinks(nextLinks);
+      const smart = await getSmartCollections();
+      // A toggle made while this was loading would be overwritten by older data.
+      if (useOrgStore.getState().toggleRevision !== revision) return await load();
+      useOrgStore.setState({ smart, reminders, collections: nextCollections, tags: nextTags, linkTags });
+      useOrgStore.getState().setLibrary(nextLinks, nextStats);
       forgetDeleted(nextLinks);
-      setStats(nextStats);
       setHasLoadError(false);
     } catch (error) {
       console.error("Failed to load links", error);
@@ -187,11 +184,7 @@ export default function App() {
     void ensureFeatures();
   }, [ensureFeatures]);
 
-  const handleRefreshed = useCallback((updated: Link) => {
-    setLinks((current) =>
-      current.map((link) => (link.id === updated.id ? updated : link))
-    );
-  }, []);
+  const handleRefreshed = useOrgStore((s) => s.replaceLink);
 
   const handleOpen = useCallback(
     async (link: Link) => {

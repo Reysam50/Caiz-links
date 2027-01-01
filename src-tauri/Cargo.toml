@@ -27,6 +27,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 arboard = "3"
 csv = "1"
+# Backups on every platform, and the Windows browser download.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
@@ -40,9 +42,6 @@ image = { version = "0.25", default-features = false, features = ["gif", "jpeg",
 [target.'cfg(unix)'.dependencies]
 flate2 = "1"
 tar = "0.4"
-
-[target.'cfg(windows)'.dependencies]
-zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -110,6 +110,13 @@ export const importLinks = (format: FileFormat, content: string) => invoke<Impor
 export const getSmartCollections = () => invoke<SmartCollection[]>("get_smart_collections");
 export const createSmartCollection = (name: string, rulesJson: string) => invoke<SmartCollection>("create_smart_collection", { name, rulesJson });
 export const deleteSmartCollection = (id: number) => invoke<void>("delete_smart_collection", { id });
+export interface RestoreStats { added: number; skipped: number }
+/** Writes a ZIP backup to a temporary folder and returns its path. */
+export const exportBackup = () => invoke<string>("export_backup");
+/** Moves a temporary backup to `destination`; null discards it. */
+export const finishBackup = (source: string, destination: string | null) =>
+  invoke<string | null>("finish_backup", { source, destination });
+export const importBackup = (path: string) => invoke<RestoreStats>("import_backup", { path });
 export const onClipboardDetected = (handler: (url: string) => void): Promise<UnlistenFn> =>
   listen<string>("clipboard-url-detected", (event) => handler(event.payload));
 
