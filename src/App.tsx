@@ -32,6 +32,8 @@ import { getSmartCollections, getUpcomingReminders, onClipboardDetected, onRemin
 import { useUiStore } from "@/stores/uiStore";
 import { UserGuide } from "@/features/guide/UserGuide";
 import { isQuickAddShortcut } from "@/lib/platform";
+import { useUpdateListener } from "@/hooks/use-updater";
+import { forgetDeleted, usePendingDelete } from "@/lib/pending-delete";
 
 const NO_STATS: Stats = {
   links: 0, collections: 0, tags: 0, pinned: 0, archived: 0, favourites: 0, visited: 0,
@@ -50,6 +52,10 @@ const LINK_VIEWS = {
   archived: { title: "Archived", icon: Archive, empty: "Links you archive appear here." },
 };
 
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.closest("input:not([type=file]), textarea") !== null);
+
 /** Only needed when the sidebar, and its own toggle, are out of sight. */
 function ReopenSidebar() {
   const { state, isMobile } = useSidebar();
@@ -64,11 +70,43 @@ export default function App() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  const [links, setLinks] = useState<Link[]>([]);
+  const [allLinks, setLinks] = useState<Link[]>([]);
   const [isLoadingLinks, setIsLoadingLinks] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
 
-  const [stats, setStats] = useState<Stats>(NO_STATS);
+  const [storedStats, setStats] = useState<Stats>(NO_STATS);
+  // Links awaiting deletion are left out of every list and count.
+  const hiddenIds = usePendingDelete((s) => s.ids);
+  const links = useMemo(() => allLinks.filter((l) => !hiddenIds.includes(l.id)), [allLinks, hiddenIds]);
+  const stats = useMemo(() => {
+    const hidden = allLinks.filter((l) => hiddenIds.includes(l.id));
+    const active = hidden.filter((l) => !l.is_archived);
+    return {
+      ...storedStats,
+      links: storedStats.links - active.length,
+      pinned: storedStats.pinned - active.filter((l) => l.is_pinned).length,
+      favourites: storedStats.favourites - active.filter((l) => l.is_favorite).length,
+      visited: storedStats.visited - active.filter((l) => l.last_visited_at).length,
+      archived: storedStats.archived - (hidden.length - active.length),
+    };
+  }, [storedStats, allLinks, hiddenIds]);
+  useUpdateListener();
+
+  // A file dropped outside a drop zone would otherwise replace the app in the webview.
+  useEffect(() => {
+    const guard = (event: globalThis.DragEvent) => {
+      // Dragging text into a field must keep working.
+      if (isEditable(event.target) && !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
   const { activeView, activeCollectionId, activeTagId, activeSmartId, searchQuery, setSearchQuery } = useUiStore();
   const { version, linkTags, collections, tags, smart } = useOrgStore();
   const linkView =
@@ -123,10 +161,12 @@ export default function App() {
       useOrgStore.setState({ smart: await getSmartCollections(), reminders });
       useOrgStore.setState({ collections: nextCollections, tags: nextTags, linkTags });
       setLinks(nextLinks);
+      forgetDeleted(nextLinks);
       setStats(nextStats);
       setHasLoadError(false);
     } catch (error) {
       console.error("Failed to load links", error);
+      setHasLoadError(true);
       toast.error("Couldn't load your links.");
     } finally {
       setIsLoadingLinks(false);
@@ -174,6 +214,7 @@ export default function App() {
   );
 
   const handleDrop = async (event: DragEvent<HTMLElement>) => {
+    if (isEditable(event.target)) return;
     event.preventDefault();
     const data = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
     const url = data.split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#"));
@@ -219,7 +260,7 @@ export default function App() {
           id: toastId, 
           duration: Infinity,
           cancel: {
-            label: "Cancel",
+            label: "Close",
             onClick: () => toast.dismiss(toastId),
           },
         });
@@ -292,7 +333,7 @@ export default function App() {
           />
 
           <SidebarInset className="min-w-0">
-            <main aria-busy={isLoadingLinks} onDragOver={(e) => e.preventDefault()} onDrop={(e) => void handleDrop(e)} className="flex min-w-0 flex-1 flex-col p-3">
+            <main aria-busy={isLoadingLinks} onDragOver={(e) => { if (!isEditable(e.target)) e.preventDefault(); }} onDrop={(e) => void handleDrop(e)} className="flex min-w-0 flex-1 flex-col p-3">
               <ReopenSidebar />
               {isLoadingLinks ? (
                 <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">

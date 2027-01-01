@@ -2,11 +2,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, RefreshCw } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
-import { create } from "zustand";
-import {
-  getAutostart, setAutostart, checkForUpdates, installUpdate, restartApp,
-  onUpdateProgress, onUpdateInstalling,
-} from "@/lib/db";
+import { getAutostart, setAutostart } from "@/lib/db";
+import { checkNow, install, restart, useUpdater } from "@/hooks/use-updater";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { applyPrefs, usePrefs, type Prefs } from "@/features/settings/prefs";
@@ -15,69 +12,6 @@ const ROWS: [keyof Prefs, string][] = [
   ["minimizeToTray", "Minimize to tray on close"],
   ["clipboard", "Monitor clipboard for URLs"],
 ];
-
-type UpdaterState =
-  | { status: "idle" }
-  | { status: "checking" }
-  | { status: "available"; version: string }
-  | { status: "downloading"; version: string; percent: number | null }
-  | { status: "installing"; version: string }
-  | { status: "ready"; version: string; installOnRestart: boolean };
-
-/** Kept outside the component so leaving Settings doesn't reset a running update. */
-const useUpdater = create<{ updater: UpdaterState }>(() => ({ updater: { status: "idle" } }));
-const setUpdater = (updater: UpdaterState) => useUpdater.setState({ updater });
-
-async function check() {
-  if (useUpdater.getState().updater.status !== "idle") return;
-  setUpdater({ status: "checking" });
-  try {
-    const info = await checkForUpdates();
-    if (info) {
-      setUpdater({ status: "available", version: info.version });
-    } else {
-      toast.success("App is up to date");
-      setUpdater({ status: "idle" });
-    }
-  } catch (error) {
-    console.error("Update check failed", error);
-    toast.error("Couldn't check for updates.");
-    setUpdater({ status: "idle" });
-  }
-}
-
-async function install(version: string) {
-  if (useUpdater.getState().updater.status !== "available") return;
-  setUpdater({ status: "downloading", version, percent: 0 });
-  const stops: (() => void)[] = [];
-  try {
-    stops.push(await onUpdateProgress((percent) => {
-      if (useUpdater.getState().updater.status === "downloading") {
-        setUpdater({ status: "downloading", version, percent });
-      }
-    }));
-    stops.push(await onUpdateInstalling(() => setUpdater({ status: "installing", version })));
-    const installOnRestart = await installUpdate();
-    setUpdater({ status: "ready", version, installOnRestart });
-  } catch (error) {
-    console.error("Update failed", error);
-    toast.error(`Update failed: ${String(error)}`);
-    setUpdater({ status: "available", version });
-  } finally {
-    stops.forEach((stop) => stop());
-  }
-}
-
-async function restart(version: string, installOnRestart: boolean) {
-  if (installOnRestart) setUpdater({ status: "installing", version });
-  try {
-    await restartApp();
-  } catch (error) {
-    console.error("Restart failed", error);
-    toast.error(`Couldn't restart: ${String(error)}`);
-    setUpdater({ status: "ready", version, installOnRestart });
-  }
-}
 
 function UpdaterPanel() {
   const updater = useUpdater((state) => state.updater);
@@ -88,7 +22,7 @@ function UpdaterPanel() {
       const busy = updater.status === "checking";
       const label = busy ? "Checking for updates..." : "Check for Updates";
       return (
-        <Button variant="outline" disabled={busy} onClick={() => void check()} aria-label={label}>
+        <Button variant="outline" disabled={busy} onClick={() => void checkNow()} aria-label={label}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
           {label}
         </Button>
@@ -136,7 +70,7 @@ function UpdaterPanel() {
           <p role="status" className="text-sm font-medium text-foreground">
             Update {updater.version} {updater.installOnRestart ? "is ready to install" : "installed"}
           </p>
-          <Button onClick={() => void restart(updater.version, updater.installOnRestart)} aria-label="Restart App">
+          <Button onClick={() => void restart()} aria-label="Restart App">
             <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
             Restart App
           </Button>

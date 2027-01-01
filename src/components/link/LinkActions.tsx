@@ -6,8 +6,9 @@ import { LinkOrganise } from "@/components/link/LinkOrganise";
 import { Button } from "@/components/ui/button";
 import { LinkEditDialog } from "@/components/link/LinkEditDialog";
 import { displayTitle } from "@/lib/display";
+import { deleteWithUndo } from "@/lib/pending-delete";
 import { useOrgStore } from "@/stores/orgStore";
-import { checkLinkHealth, deleteLinkFromDb, refreshLinkInDb, type Link } from "@/lib/db";
+import { checkLinkHealth, refreshLinkInDb, type Link } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
 export interface LinkItemProps {
@@ -20,9 +21,8 @@ export interface LinkItemProps {
 
 type Props = Omit<LinkItemProps, "onOpen"> & { className?: string };
 
-export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, className }: Props) {
+export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Props) {
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const title = displayTitle(link);
   const reload = useOrgStore((s) => s.refresh);
   const [isEditing, setIsEditing] = useState(false);
@@ -45,19 +45,6 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
   };
   const action =
     "bg-popover/90 text-popover-foreground focus-visible:ring-2";
-
-  const handleDelete = async () => {
-    setIsDeleting(true);
-    try {
-      await deleteLinkFromDb(link.id, link.image_path);
-      toast.success("Link deleted");
-      onDelete();
-    } catch (error) {
-      console.error("Failed to delete link", error);
-      toast.error("Couldn't delete the link. Please try again.");
-      setIsDeleting(false);
-    }
-  };
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -95,7 +82,7 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
           variant="ghost"
           size="icon-sm"
           onClick={() => void handleRefresh()}
-          disabled={isRefreshing || isDeleting}
+          disabled={isRefreshing}
           aria-busy={isRefreshing}
           aria-label={`Refresh screenshot for ${title}`}
           className={action}
@@ -111,7 +98,7 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
             <Button
               variant="ghost"
               size="icon-sm"
-              disabled={isDeleting || isRefreshing}
+              disabled={isRefreshing}
               aria-label={`Delete ${title}`}
               className={cn(action, "hover:text-destructive")}
             >
@@ -124,15 +111,15 @@ export function LinkActions({ link, onDelete, onRefreshed, ensureFeatures, class
             <div className="min-w-0 space-y-1">
               <AlertDialog.Title className="text-base font-medium">Delete this link?</AlertDialog.Title>
               <AlertDialog.Description className="break-words text-sm text-muted-foreground">
-                "{title}" and its screenshot will be removed. This can't be undone.
+                "{title}" and its screenshot will be removed. You'll have a few seconds to undo.
               </AlertDialog.Description>
             </div>
             <div className="flex justify-end gap-2">
               <AlertDialog.Cancel asChild>
-                <Button variant="outline">Cancel</Button>
+                <Button variant="outline" aria-label="Cancel">Cancel</Button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
-                <Button variant="destructive" onClick={() => void handleDelete()}>
+                <Button variant="destructive" aria-label={`Delete ${title}`} onClick={() => deleteWithUndo(link)}>
                   Delete
                 </Button>
               </AlertDialog.Action>

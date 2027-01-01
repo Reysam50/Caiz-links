@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use serde::{Deserialize, Serialize};
@@ -81,8 +82,11 @@ pub async fn import_links(db: State<'_, DbInstances>, format: String, content: S
     let items = parse(&format, &content)?;
     let mut tx = pool(&db).await?.begin().await.map_err(text)?;
     let mut stats = ImportStats { added: 0, skipped: 0 };
-    for item in items {
-        if !is_web(&item.url) { stats.skipped += 1; continue; }
+    let stored: Vec<(String,)> = sqlx::query_as("SELECT url FROM links").fetch_all(&mut *tx).await.map_err(text)?;
+    let mut known: HashSet<String> = stored.iter().map(|(url,)| normalize_url(url)).collect();
+    for mut item in items {
+        item.url = normalize_url(&item.url);
+        if !is_web(&item.url) || !known.insert(item.url.clone()) { stats.skipped += 1; continue; }
         let row: Option<(i64,)> = sqlx::query_as(
             "INSERT INTO links (url, title, description, notes, created_at, custom_title, custom_description, custom_image, is_favorite, is_pinned, is_archived)
              VALUES ($1, $2, $3, $4, COALESCE(NULLIF($5, ''), strftime('%Y-%m-%dT%H:%M:%fZ','now')), $6, $7, $8, $9, $10, $11)
@@ -140,10 +144,76 @@ pub fn is_web(value: &str) -> bool {
     !value.contains(char::is_whitespace)
         && reqwest::Url::parse(value).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
 }
+/// The one canonical form of a web address, used wherever links enter the library.
+/// Anything that isn't a web address comes back trimmed and otherwise unchanged,
+/// so callers still validate the result with `is_web`.
+pub fn normalize_url(url: &str) -> String {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
+        return trimmed.to_owned();
+    }
+    let has_scheme = trimmed.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    });
+    let candidate = if has_scheme {
+        trimmed.to_owned()
+    } else {
+        // "mailto:x" is another scheme; "localhost:3000" is a host and port.
+        let head = trimmed.split(['/', '?', '#']).next().unwrap_or_default();
+        if head.split_once(':').is_some_and(|(_, port)| port.is_empty() || !port.chars().all(|c| c.is_ascii_digit())) {
+            return trimmed.to_owned();
+        }
+        format!("https://{}", trimmed.trim_start_matches('/'))
+    };
+    // Parsing lowercases the scheme and host and drops default ports.
+    let Ok(parsed) = reqwest::Url::parse(&candidate) else { return trimmed.to_owned() };
+    let Some(host) = parsed.host_str().filter(|_| matches!(parsed.scheme(), "http" | "https")) else {
+        return trimmed.to_owned();
+    };
+    let host = host.strip_prefix("www.").filter(|rest| rest.contains('.')).unwrap_or(host);
+
+    let mut out = format!("{}://", parsed.scheme());
+    if !parsed.username().is_empty() {
+        out.push_str(parsed.username());
+        if let Some(password) = parsed.password() {
+            out.push(':');
+            out.push_str(password);
+        }
+        out.push('@');
+    }
+    out.push_str(host);
+    if let Some(port) = parsed.port() {
+        out.push_str(&format!(":{port}"));
+    }
+    out.push_str(parsed.path().trim_end_matches('/'));
+    if let Some(query) = parsed.query() {
+        out.push('?');
+        out.push_str(query);
+    }
+    if let Some(fragment) = parsed.fragment() {
+        out.push('#');
+        out.push_str(fragment);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_url;
+
+    #[test]
+    fn normalizes_web_addresses() {
+        assert_eq!(normalize_url("  WWW.Example.com/ "), "https://example.com");
+        assert_eq!(normalize_url("HTTP://www.Example.com/Path/?q=1"), "http://example.com/Path?q=1");
+        assert_eq!(normalize_url("localhost:3000/"), "https://localhost:3000");
+        assert_eq!(normalize_url("mailto:a@example.com"), "mailto:a@example.com");
+    }
+}
+
 fn read_clipboard() -> Result<Option<String>, String> {
     let value = arboard::Clipboard::new().and_then(|mut c| c.get_text());
     match value {
-        Ok(v) => Ok(Some(v.trim().to_owned()).filter(|v| is_web(v))),
+        Ok(v) => Ok(Some(v.trim()).filter(|v| is_web(v)).map(normalize_url)),
         Err(arboard::Error::ContentNotAvailable) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
@@ -185,7 +255,7 @@ pub fn watch_clipboard(app: AppHandle) {
     });
 }
 
-fn show(app: &AppHandle) {
+pub(crate) fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();

@@ -130,12 +130,21 @@ export const onReminderDue = (handler: (link: Link) => void): Promise<UnlistenFn
   listen<Link>("reminder-due", (event) => handler(event.payload));
 
 export interface UpdateInfo { version: string; notes: string }
+
+export type UpdateStatus =
+  | { status: "downloading"; version: string; percent: number | null }
+  | { status: "installing"; version: string }
+  | { status: "ready"; version: string; installOnRestart: boolean };
+
 export const checkForUpdates = () => invoke<UpdateInfo | null>("check_for_updates");
-/** Resolves to true when installation happens on restart (Windows). */
-export const installUpdate = () => invoke<boolean>("install_update");
+export const installUpdate = () => invoke<void>("install_update");
+export const getUpdateStatus = () => invoke<UpdateStatus | null>("get_update_status");
+export const prepareRestart = () => invoke<void>("prepare_restart");
 export const restartApp = () => invoke<void>("restart_app");
-/** Percent is null when the server doesn't report the download size. */
-export const onUpdateProgress = (handler: (percent: number | null) => void): Promise<UnlistenFn> =>
-  listen<number | null>("updater-progress", (event) => handler(event.payload));
-export const onUpdateInstalling = (handler: () => void): Promise<UnlistenFn> =>
-  listen("updater-installing", () => handler());
+/** Receives null when a download or install fails. */
+export const onUpdateStatus = (handler: (status: UpdateStatus | null) => void): Promise<UnlistenFn> =>
+  listen<UpdateStatus | null>("updater-status", (event) => handler(event.payload));
+export const onUpdateReady = (handler: (version: string) => void): Promise<UnlistenFn> =>
+  listen<string>("update-ready", (event) => handler(event.payload));
+export const sendSystemNotification = (title: string, body: string) =>
+  invoke<void>("send_notification", { title, body });

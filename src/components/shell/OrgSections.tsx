@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CollectionForm } from "@/components/collections/CollectionForm";
 import { CollectionTree } from "@/components/collections/CollectionTree";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Dot } from "@/components/shared/pickers";
 import { TagForm } from "@/components/tags/TagForm";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export function CollectionSection({ links }: { links: Link[] }) {
   return (
     <>
       <CollectionTree collections={collections} counts={counts} onEdit={(initial) => setForm({ initial })} onDelete={setDoomed} />
-      <Button variant="ghost" size="sm" onClick={() => setForm({})}><Plus aria-hidden="true" />New</Button>
+      <Button variant="ghost" size="sm" aria-label="New collection" onClick={() => setForm({})}><Plus aria-hidden="true" />New</Button>
       {form && <CollectionForm open initial={form.initial} onOpenChange={() => setForm(null)} onSaved={refresh} />}
       <AlertDialog.Root open={!!doomed} onOpenChange={() => setDoomed(null)}>
         <AlertDialog.Portal>
@@ -40,8 +41,8 @@ export function CollectionSection({ links }: { links: Link[] }) {
             <AlertDialog.Title>Delete “{doomed?.name}”?</AlertDialog.Title>
             <AlertDialog.Description className="text-sm text-muted-foreground">Its sub-collections are deleted too. Your links are kept and become Unsorted.</AlertDialog.Description>
             <div className="flex justify-end gap-2">
-              <AlertDialog.Cancel asChild><Button variant="outline">Cancel</Button></AlertDialog.Cancel>
-              <AlertDialog.Action asChild><Button variant="destructive" onClick={() => doomed && void remove(doomed)}>Delete</Button></AlertDialog.Action>
+              <AlertDialog.Cancel asChild><Button variant="outline" aria-label="Cancel">Cancel</Button></AlertDialog.Cancel>
+              <AlertDialog.Action asChild><Button variant="destructive" aria-label={`Delete ${doomed?.name ?? "collection"}`} onClick={() => doomed && void remove(doomed)}>Delete</Button></AlertDialog.Action>
             </div>
           </AlertDialog.Content>
         </AlertDialog.Portal>
@@ -54,6 +55,7 @@ export function TagSection({ links }: { links: Link[] }) {
   const { tags, linkTags, refresh } = useOrgStore();
   const openTag = useUiStore((s) => s.openTag);
   const [form, setForm] = useState<{ initial?: Tag } | null>(null);
+  const [doomed, setDoomed] = useState<Tag | null>(null);
   const count = (id: number) => links.filter((l) => !l.is_archived && linkTags[l.id]?.some((t) => t.id === id)).length;
 
   const remove = async (id: number) => {
@@ -71,13 +73,14 @@ export function TagSection({ links }: { links: Link[] }) {
       <ul className="flex max-h-[200px] flex-wrap gap-1 overflow-y-auto px-2">
         {tags.map((t) => (
           <li key={t.id} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
-            <button type="button" onClick={() => openTag(t.id)} className="flex items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Dot color={t.color} />{t.name} {count(t.id)}</button>
+            <button type="button" aria-label={`Show links tagged ${t.name}`} onClick={() => openTag(t.id)} className="flex items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Dot color={t.color} />{t.name} {count(t.id)}</button>
             <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setForm({ initial: t })} className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Pencil className="size-3" aria-hidden="true" /></button>
-            <button type="button" aria-label={`Delete ${t.name}`} onClick={() => void remove(t.id)} className="rounded-sm hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+            <button type="button" aria-label={`Delete ${t.name}`} onClick={() => setDoomed(t)} className="rounded-sm hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
           </li>
         ))}
       </ul>
-      <Button variant="ghost" size="sm" onClick={() => setForm({})}><Plus aria-hidden="true" />New</Button>
+      <Button variant="ghost" size="sm" aria-label="New tag" onClick={() => setForm({})}><Plus aria-hidden="true" />New</Button>
+      <ConfirmDialog name={doomed?.name ?? null} onCancel={() => setDoomed(null)} onConfirm={() => doomed && void remove(doomed.id)} />
       {form && <TagForm open initial={form.initial} onOpenChange={() => setForm(null)} onSaved={refresh} />}
     </>
   );

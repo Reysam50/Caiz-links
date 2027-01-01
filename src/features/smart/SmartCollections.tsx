@@ -1,6 +1,7 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DialogActions, dialogSurface } from "@/components/shared/dialog-parts";
 import { SelectField, type SelectOption } from "@/components/shared/SelectField";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ function RuleFields({ name, rule, onName, onRule }: { name: string; rule: Rule; 
   return (
     <div className="grid gap-3">
       <label className="grid gap-1.5 text-sm">Name
-        <Input className="text-foreground" value={name} onChange={(e) => onName(e.target.value)} />
+        <Input aria-label="Smart collection name" className="text-foreground" value={name} onChange={(e) => onName(e.target.value)} />
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
         <SelectField label="Field" value={rule.field}
@@ -44,7 +45,7 @@ function RuleFields({ name, rule, onName, onRule }: { name: string; rule: Rule; 
           }} />
         {rule.op === "contains" ? (
           <label className="grid gap-1.5 text-sm">Value
-            <Input className="text-foreground" value={rule.value} onChange={(e) => onRule({ ...rule, value: e.target.value })} />
+            <Input aria-label="Rule value" className="text-foreground" value={rule.value} onChange={(e) => onRule({ ...rule, value: e.target.value })} />
           </label>
         ) : (
           <SelectField label="Value" value={rule.value} options={options(rule.field)}
@@ -100,6 +101,7 @@ export function SmartCollections() {
   const [name, setName] = useState("");
   const [rule, setRule] = useState<Rule>(DEFAULT_RULE);
   const [editing, setEditing] = useState<SmartCollection | null>(null);
+  const [doomed, setDoomed] = useState<SmartCollection | null>(null);
 
   const summary = (json: string) => {
     const r = parseRule(json);
@@ -127,7 +129,7 @@ export function SmartCollections() {
       <h1 className="text-lg font-semibold tracking-tight">Smart Collections</h1>
       <form onSubmit={submit} aria-label="New smart collection" className="grid gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground">
         <RuleFields name={name} rule={rule} onName={setName} onRule={setRule} />
-        <Button type="submit" className="justify-self-end focus-visible:ring-2">Create</Button>
+        <Button type="submit" aria-label="Create smart collection" className="justify-self-end focus-visible:ring-2">Create</Button>
       </form>
       {smart.length === 0 ? (
         <p className="text-sm text-muted-foreground">No smart collections yet. Create one above and it appears here.</p>
@@ -140,11 +142,12 @@ export function SmartCollections() {
                 <p className="truncate text-muted-foreground">{summary(s.rules)}</p>
               </div>
               <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} className="focus-visible:ring-2" onClick={() => setEditing(s)}><Pencil aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => void run(() => deleteSmartCollection(s.id))}><Trash2 aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => setDoomed(s)}><Trash2 aria-hidden="true" /></Button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog name={doomed?.name ?? null} onCancel={() => setDoomed(null)} onConfirm={() => doomed && void run(() => deleteSmartCollection(doomed.id))} />
       {editing && <EditSmartCollection collection={editing} onClose={() => setEditing(null)} />}
     </div>
   );

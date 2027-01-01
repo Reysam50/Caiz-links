@@ -13,7 +13,7 @@ export function LinkListRow(props: LinkItemProps) {
 
   return (
     <li className="group flex items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground hover:border-ring">
-      <button type="button" onClick={() => onOpen(link)} aria-label={`Open ${title}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" onClick={() => onOpen(link)} aria-label={`Open ${title}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
         <span className="flex aspect-video w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-muted">
           {imageSrc ? <img src={imageSrc} alt="" loading="lazy" onError={onImageError} className="size-full object-cover" />
             : <Link2 className="size-3 text-muted-foreground" aria-hidden="true" />}
@@ -27,7 +27,7 @@ export function LinkListRow(props: LinkItemProps) {
           {tags.length > 3 && <span className="text-muted-foreground">+{tags.length - 3}</span>}
         </span>
       </button>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-ring [&_button]:focus-visible:ring-offset-2 [&_button]:focus-visible:ring-offset-background">
         <LinkToggles link={link} />
         <LinkActions {...props} />
       </div>

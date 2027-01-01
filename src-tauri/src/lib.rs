@@ -67,11 +67,12 @@ async fn insert_link(
 }
 
 async fn link_exists(pool: &Pool<Sqlite>, url: &str) -> Result<bool, sqlx::Error> {
-    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM links WHERE url = $1")
-        .bind(url)
-        .fetch_optional(pool)
+    // Older rows were stored as typed, so both sides are normalized.
+    let target = extras::normalize_url(url);
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT url FROM links")
+        .fetch_all(pool)
         .await?;
-    Ok(row.is_some())
+    Ok(rows.iter().any(|(stored,)| extras::normalize_url(stored) == target))
 }
 
 #[derive(Debug, Serialize)]
@@ -100,6 +101,7 @@ async fn save_link(
     instances: State<'_, DbInstances>,
     url: String,
 ) -> Result<SaveOutcome, String> {
+    let url = extras::normalize_url(&url);
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Only web links can be saved".into());
     }
@@ -458,9 +460,11 @@ async fn update_link_url(db: State<'_, DbInstances>, id: i64, url: String) -> Re
     }
     let p = pool(&db).await?;
     const TAKEN: &str = "Another link already uses that address";
-    let other: Option<(i64,)> = sqlx::query_as("SELECT id FROM links WHERE url = $1 AND id != $2")
-        .bind(url).bind(id).fetch_optional(&p).await.map_err(text)?;
-    if other.is_some() {
+    // The edited address is kept as typed, so a site that needs "www." can be corrected here.
+    let others: Vec<(String,)> = sqlx::query_as("SELECT url FROM links WHERE id != $1")
+        .bind(id).fetch_all(&p).await.map_err(text)?;
+    let target = extras::normalize_url(url);
+    if others.iter().any(|(other,)| extras::normalize_url(other) == target) {
         return Err(TAKEN.into());
     }
     // The health result described the old address, so it is cleared.
@@ -590,9 +594,15 @@ pub fn run() {
     ];
 
     tauri::Builder::default()
+        // Must be the first plugin. A second launch runs this here, then exits by itself.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|arg| arg == "--autostart") {
+                extras::show(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_sql::Builder::new()
@@ -605,13 +615,15 @@ pub fn run() {
         .setup(|app| {
             extras::tray(app)?;
             extras::watch_clipboard(app.handle().clone());
+            // The window starts hidden (tauri.conf.json), so a login launch never flashes.
+            let restarted = polish::take_restart_marker(app.handle());
+            let autostarted = std::env::args().any(|arg| arg == "--autostart");
+            if (restarted || !autostarted)
+                && let Some(window) = app.get_webview_window("main")
+            {
+                window.show()?;
+            }
             polish::start(app.handle().clone());
-
-                if std::env::args().any(|arg| arg == "--autostart") {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.hide();
-                    }
-                }
 
             Ok(())
         })
@@ -644,6 +656,8 @@ pub fn run() {
             polish::check_for_updates,
             polish::install_update,  
             polish::restart_app,
+            polish::prepare_restart,
+            polish::get_update_status,
             reminders::get_reminders,
             reminders::get_upcoming_reminders,
             reminders::add_reminder,

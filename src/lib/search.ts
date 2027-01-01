@@ -38,8 +38,13 @@ export function filterAndSortLinks(
       keys: ["title", "url", "description", "tags", "collection"],
       threshold: 0.35,
       ignoreLocation: true,
+      includeScore: true,
     });
-    result = fuse.search(needle).map(({ item }) => item.link);
+    // Lower scores are better matches; newer links win ties.
+    result = fuse
+      .search(needle)
+      .sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || b.item.link.created_at.localeCompare(a.item.link.created_at))
+      .map(({ item }) => item.link);
   }
 
   const { filterStatus, filterCollectionId, filterFavorites, filterPinned } = filters;
@@ -47,13 +52,13 @@ export function filterAndSortLinks(
   const key = (link: Link) =>
     sort.sortBy === "title" ? displayTitle(link) : (link[sort.sortBy] as string) ?? "";
 
-  return result
-    .filter(
-      (link) =>
-        (!filterFavorites || link.is_favorite) &&
-        (!filterPinned || link.is_pinned) &&
-        (filterStatus === null || link.status === filterStatus) &&
-        (filterCollectionId === null || link.collection_id === filterCollectionId),
-    )
-    .sort((a, b) => direction * key(a).localeCompare(key(b)));
+  const filtered = result.filter(
+    (link) =>
+      (!filterFavorites || link.is_favorite) &&
+      (!filterPinned || link.is_pinned) &&
+      (filterStatus === null || link.status === filterStatus) &&
+      (filterCollectionId === null || link.collection_id === filterCollectionId),
+  );
+  // Search results keep their relevance order; the sort menu applies when not searching.
+  return needle ? filtered : filtered.sort((a, b) => direction * key(a).localeCompare(key(b)));
 }
