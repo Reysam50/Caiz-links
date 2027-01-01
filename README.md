@@ -35,7 +35,7 @@ CaizLink is a cross-platform desktop application that lets you save, organize, a
 
 ## 📥 Download
 
-Go to the [Releases page](https://github.com/your-username/caiz-links/releases) to download the latest version for your OS:
+Go to the [Releases page](https://github.com/CaizWork/CaizLinks/releases/) to download the latest version for your OS:
 - **Windows:** `.msi` or `.exe`
 - **macOS:** `.dmg`
 - **Linux:** `.deb` or `.AppImage`
@@ -52,7 +52,7 @@ Want to run CaizLink locally or contribute?
 ### Setup
 ```bash
 # Clone the repo
-git clone https://github.com/your-username/caiz-links.git
+git clone https://github.com/Reysam50/caiz-links.git
 cd caiz-links
 
 # Install frontend dependencies
