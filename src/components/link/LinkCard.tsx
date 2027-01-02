@@ -3,7 +3,7 @@ import { Calendar, Clock, ExternalLink, Folder, Link2 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { Notes } from "@/components/link/Notes";
-import { LinkActions } from "@/components/link/LinkActions";
+import { LinkActions, SelectCheckbox } from "@/components/link/LinkActions";
 import { Dot } from "@/components/shared/pickers";
 import { useOrgStore } from "@/stores/orgStore";
 import type { Link } from "@/lib/db";
@@ -29,6 +29,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
   const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
   const collection = useOrgStore((s) => s.collections.find((c) => c.id === link.collection_id));
   const title = displayTitle(link);
+  const isSelected = useOrgStore((s) => s.selectedIds.has(link.id));
   const reminders = useOrgStore((s) => s.reminders[link.id]);
   const reminderLabel = reminders?.length
     ? `${reminders.length} upcoming ${reminders.length === 1 ? "reminder" : "reminders"}. Next: ${new Date(reminders[0]).toLocaleString()}`
@@ -70,6 +71,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
       className={cn(
         "group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors hover:border-ring",
         click && "border-primary",
+        isSelected && "border-primary bg-primary/10",
         className
       )}
     >
@@ -165,6 +167,8 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
           )}
         </AnimatePresence>
       </div>
+
+      <SelectCheckbox id={link.id} title={title} className="absolute left-2 top-2 z-30" />
 
       <LinkActions
         {...{ link, onDelete, onRefreshed, ensureFeatures }}

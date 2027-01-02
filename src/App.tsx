@@ -1,8 +1,12 @@
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AlertDialog } from "radix-ui";
+import { SelectField } from "@/components/shared/SelectField";
+import { dialogSurface } from "@/components/shared/dialog-parts";
+import { TagPicker } from "@/components/tags/TagPicker";
 import { QuickAddDialog } from "@/features/quick-add/QuickAddDialog";
-import { Archive, Clock, History, Library, Pin, Plus, Search, Sparkles, Star, Unlink, Wrench } from "lucide-react";
+import { Archive, Clock, History, Library, Pin, Plus, Search, Sparkles, Star, Unlink, Wrench, ArchiveRestore, FolderInput, Tags, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Toaster, toast } from "sonner";
 import { LinkListRow } from "@/components/link/LinkListRow";
@@ -13,8 +17,8 @@ import { LinkCard } from "@/components/link/LinkCard";
 import { DownloadProgress } from "@/components/setup/DownloadProgress";
 import { useFeatureDownload } from "@/hooks/use-feature-download";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getCollectionsFromDb, getTagsFromDb, getAllLinkTagsFromDb, getLinksFromDb, getStatsFromDb, recordVisitInDb, type Link, type Tag } from "@/lib/db";
-import { MotionConfig } from "framer-motion";
+import { getCollectionsFromDb, getTagsFromDb, getAllLinkTagsFromDb, getLinksFromDb, getStatsFromDb, recordVisitInDb, type Collection, type Link, type Tag } from "@/lib/db";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AppSidebar } from "@/components/shell/AppSidebar";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -57,6 +61,175 @@ function ReopenSidebar() {
   const { state, isMobile } = useSidebar();
   if (!isMobile && state === "expanded") return null;
   return <SidebarTrigger className="mb-2" aria-label="Open sidebar" />;
+}
+
+const plural = (count: number) => `${count} ${count === 1 ? "link" : "links"}`;
+
+/** "Unsorted" first, then every collection indented under its parent. */
+function collectionOptions(collections: Collection[]) {
+  const options = [{ value: "none", label: "Unsorted" }];
+  const walk = (parentId: number | null, depth: number) => {
+    for (const c of collections.filter((item) => item.parent_id === parentId)) {
+      options.push({ value: String(c.id), label: `${"\u00a0\u00a0\u00a0".repeat(depth)}${c.name}` });
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return options;
+}
+
+const focusRing = "focus-visible:ring-2 focus-visible:ring-ring";
+
+/** Floating actions for the ticked links that are currently on screen. */
+function BulkToolbar({ selected }: { selected: Link[] }) {
+  const { collections, tags, linkTags, clearSelection, batchDelete, batchSetArchived, batchMove, batchTag } = useOrgStore();
+  const [dialog, setDialog] = useState<"tag" | "move" | "delete" | null>(null);
+  const [tagDraft, setTagDraft] = useState<number[]>([]);
+  const [target, setTarget] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+
+  const ids = selected.map((link) => link.id);
+  const count = ids.length;
+  const allArchived = count > 0 && selected.every((link) => link.is_archived);
+
+  const run = async (action: () => Promise<boolean>, done: string, failed: string) => {
+    setDialog(null);
+    setIsBusy(true);
+    if (await action()) toast.success(done);
+    else toast.error(failed);
+    setIsBusy(false);
+  };
+
+  const openTags = () => {
+    // Start from the tags every selected link already has, so those aren't lost.
+    const [first, ...rest] = ids.map((id) => (linkTags[id] ?? []).map((tag) => tag.id));
+    setTagDraft((first ?? []).filter((tagId) => rest.every((list) => list.includes(tagId))));
+    setDialog("tag");
+  };
+
+  const close = (open: boolean) => {
+    if (!open) setDialog(null);
+  };
+
+  return (
+    <>
+      <AnimatePresence>
+        {count > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.18 }}
+            className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+          >
+            <div role="toolbar" aria-label="Bulk actions" className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-card p-2 text-foreground shadow-lg">
+              <span role="status" className="px-2 text-sm font-medium">{count} selected</span>
+              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy} onClick={openTags} aria-label={`Tag ${plural(count)}`}>
+                <Tags aria-hidden="true" />
+                Tag
+              </Button>
+              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy} onClick={() => { setTarget(""); setDialog("move"); }} aria-label={`Move to Collection: ${plural(count)}`}>
+                <FolderInput aria-hidden="true" />
+                Move to Collection
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={focusRing}
+                disabled={isBusy}
+                aria-label={`${allArchived ? "Restore" : "Archive"} ${plural(count)}`}
+                onClick={() => void run(
+                  () => batchSetArchived(ids, !allArchived),
+                  `${plural(count)} ${allArchived ? "restored" : "archived"}`,
+                  `Couldn't ${allArchived ? "restore" : "archive"} the links.`,
+                )}
+              >
+                {allArchived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+                {allArchived ? "Restore" : "Archive"}
+              </Button>
+              <Button variant="destructive" size="sm" className={focusRing} disabled={isBusy} onClick={() => setDialog("delete")} aria-label={`Delete ${plural(count)}`}>
+                <Trash2 aria-hidden="true" />
+                Delete
+              </Button>
+              <Button variant="ghost" size="icon-sm" className={focusRing} onClick={clearSelection} aria-label="Clear Selection">
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <Dialog open={dialog === "tag"} onOpenChange={close}>
+        {/* Visible overflow lets the tag list extend past the dialog. */}
+        <DialogContent className={`${dialogSurface} grid overflow-visible`}>
+          <DialogTitle>Tag {plural(count)}</DialogTitle>
+          <DialogDescription>These tags replace the current tags on every selected link.</DialogDescription>
+          <TagPicker selectedTagIds={tagDraft} onChange={setTagDraft} allTags={tags} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className={focusRing} onClick={() => setDialog(null)} aria-label="Cancel tagging">Cancel</Button>
+            <Button
+              className={focusRing}
+              disabled={tagDraft.length === 0}
+              aria-label={`Apply tags to ${plural(count)}`}
+              onClick={() => void run(() => batchTag(ids, tagDraft), `${plural(count)} tagged`, "Couldn't tag the links.")}
+            >
+              Apply tags
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === "move"} onOpenChange={close}>
+        <DialogContent className={`${dialogSurface} grid`}>
+          <DialogTitle>Move {plural(count)}</DialogTitle>
+          <DialogDescription>Choose where the selected links should go.</DialogDescription>
+          <SelectField label="Collection" value={target} onChange={setTarget} options={collectionOptions(collections)} placeholder="Choose a collection" />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className={focusRing} onClick={() => setDialog(null)} aria-label="Cancel moving">Cancel</Button>
+            <Button
+              className={focusRing}
+              disabled={target === ""}
+              aria-label={`Move ${plural(count)}`}
+              onClick={() => void run(
+                () => batchMove(ids, target === "none" ? null : Number(target)),
+                `${plural(count)} moved`,
+                "Couldn't move the links.",
+              )}
+            >
+              Move
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog.Root open={dialog === "delete"} onOpenChange={close}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-xs" />
+          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl sm:max-w-sm">
+            <AlertDialog.Title className="text-base font-medium">Delete {plural(count)}?</AlertDialog.Title>
+            <AlertDialog.Description className="text-sm text-muted-foreground">
+              This cannot be undone.
+            </AlertDialog.Description>
+            <div className="flex justify-end gap-2">
+              <AlertDialog.Cancel asChild>
+                <Button variant="outline" className={focusRing} aria-label="Cancel deleting">Cancel</Button>
+              </AlertDialog.Cancel>
+              <AlertDialog.Action asChild>
+                <Button
+                  variant="destructive"
+                  className={focusRing}
+                  aria-label={`Delete ${plural(count)}`}
+                  onClick={() => void run(() => batchDelete(ids), `${plural(count)} deleted`, "Couldn't delete the links.")}
+                >
+                  Delete
+                </Button>
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </>
+  );
 }
 
 export default function App() {
@@ -135,6 +308,18 @@ export default function App() {
       ),
     [viewLinks, searchQuery, filterStatus, filterCollectionId, filterFavorites, filterPinned, sortBy, sortDir, linkTags, collections]
   );
+  // Bulk actions only ever touch ticked links that are on screen.
+  const selectedIds = useOrgStore((s) => s.selectedIds);
+  const clearSelection = useOrgStore((s) => s.clearSelection);
+  const selected = useMemo(() => {
+    const shown = activeView === "dashboard" ? links : linkView ? filteredLinks : [];
+    return shown.filter((link) => selectedIds.has(link.id));
+  }, [activeView, links, linkView, filteredLinks, selectedIds]);
+
+  useEffect(() => {
+    clearSelection();
+  }, [activeView, activeCollectionId, activeTagId, activeSmartId, clearSelection]);
+
   const Item = viewMode === "list" ? LinkListRow : viewMode === "compact" ? LinkCompactRow : LinkCard;
 
   const loadLinks = useCallback(async function load(): Promise<void> {
@@ -326,7 +511,7 @@ export default function App() {
           />
 
           <SidebarInset className="min-w-0">
-            <main aria-busy={isLoadingLinks} onDragOver={(e) => { if (!isEditable(e.target)) e.preventDefault(); }} onDrop={(e) => void handleDrop(e)} className="flex min-w-0 flex-1 flex-col p-3">
+            <main aria-busy={isLoadingLinks} onDragOver={(e) => { if (!isEditable(e.target)) e.preventDefault(); }} onDrop={(e) => void handleDrop(e)} className={`flex min-w-0 flex-1 flex-col p-3 ${selected.length > 0 ? "pb-24" : ""}`}>
               <ReopenSidebar />
               {isLoadingLinks ? (
                 <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2">
@@ -403,6 +588,7 @@ export default function App() {
           </SidebarInset>
         </SidebarProvider>
       </QuickAddDialog>
+      <BulkToolbar selected={selected} />
     </MotionConfig>
   );
 }

@@ -1,18 +1,21 @@
 import { Link2 } from "lucide-react";
-import { LinkActions, type LinkItemProps } from "@/components/link/LinkActions";
+import { LinkActions, SelectCheckbox, type LinkItemProps } from "@/components/link/LinkActions";
 import { Dot } from "@/components/shared/pickers";
 import { LinkToggles } from "@/components/link/LinkToggles";
 import { displayTitle, useDisplayImage } from "@/lib/display";
 import { useOrgStore } from "@/stores/orgStore";
+import { cn } from "@/lib/utils";
 
 export function LinkListRow(props: LinkItemProps) {
   const { link, onOpen } = props;
   const [imageSrc, onImageError] = useDisplayImage(link);
   const tags = useOrgStore((s) => s.linkTags[link.id]) ?? [];
   const title = displayTitle(link);
+  const isSelected = useOrgStore((s) => s.selectedIds.has(link.id));
 
   return (
-    <li className="group flex items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground hover:border-ring">
+    <li className={cn("group flex items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground hover:border-ring", isSelected && "border-primary bg-primary/10")}>
+      <SelectCheckbox id={link.id} title={title} />
       <button type="button" onClick={() => onOpen(link)} aria-label={`Open ${title}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
         <span className="flex aspect-video w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-muted">
           {imageSrc ? <img src={imageSrc} alt="" loading="lazy" onError={onImageError} className="size-full object-cover" />

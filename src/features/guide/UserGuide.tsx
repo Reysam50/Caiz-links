@@ -1,3 +1,5 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { toast } from "sonner";
 import { BookOpen, Folder, Link2, Search, Settings, Sparkles, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/stores/uiStore";
@@ -17,6 +19,17 @@ const Section = ({ id, icon: Icon, title, children }: { id: string; icon: React.
 const Kbd = ({ children }: { children: React.ReactNode }) => (
   <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">{children}</kbd>
 );
+
+const NEW_ISSUE_URL = "https://github.com/Reysam50/Caiz-links/issues/new";
+
+const openIssue = async () => {
+  try {
+    await openUrl(NEW_ISSUE_URL);
+  } catch (error) {
+    console.error("Failed to open the issue page", error);
+    toast.error("Couldn't open the issue page.");
+  }
+};
 
 export function UserGuide() {
   const setView = useUiStore((s) => s.setView);
@@ -106,7 +119,7 @@ export function UserGuide() {
         <div className="rounded-xl border border-border bg-muted/50 p-6 text-center">
           <h3 className="mb-2 text-lg font-semibold text-foreground">Need more help?</h3>
           <p className="mb-4 text-sm text-muted-foreground">Found a bug or have a feature request? Let us know on GitHub.</p>
-          <Button variant="outline" onClick={() => window.open("https://github.com/CaizWork/CaizLinks/issues", "_blank")}>
+          <Button variant="outline" onClick={() => void openIssue()} aria-label="Open an Issue on GitHub" className="focus-visible:ring-2 focus-visible:ring-ring">
             Open an Issue
           </Button>
         </div>

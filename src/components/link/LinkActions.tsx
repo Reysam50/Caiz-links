@@ -1,5 +1,5 @@
-import { Activity, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { AlertDialog } from "radix-ui";
+import { Activity, Check, Copy, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { AlertDialog, Checkbox } from "radix-ui";
 import { useState } from "react";
 import { toast } from "sonner";
 import { LinkOrganise } from "@/components/link/LinkOrganise";
@@ -20,6 +20,36 @@ export interface LinkItemProps {
 }
 
 type Props = Omit<LinkItemProps, "onOpen"> & { className?: string };
+
+/** Messages from `refresh_link_metadata` that are written to be shown as they are. */
+const REFRESH_MESSAGES = new Set([
+  "The page took too long to load. Try again later.",
+  "The site is blocking automated access.",
+  "Couldn't reach that site. Check the URL.",
+  "Couldn't refresh the link.",
+  "That link no longer exists",
+]);
+
+/** The bulk selection tick box shared by the card and both row layouts. */
+export function SelectCheckbox({ id, title, className }: { id: number; title: string; className?: string }) {
+  const checked = useOrgStore((s) => s.selectedIds.has(id));
+  const toggleSelection = useOrgStore((s) => s.toggleSelection);
+  return (
+    <Checkbox.Root
+      checked={checked}
+      onCheckedChange={() => toggleSelection(id)}
+      aria-label={`Select ${title}`}
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center rounded border border-muted-foreground bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+        className
+      )}
+    >
+      <Checkbox.Indicator>
+        <Check className="size-3" aria-hidden="true" />
+      </Checkbox.Indicator>
+    </Checkbox.Root>
+  );
+}
 
 export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Props) {
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -46,6 +76,16 @@ export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Pr
   const action =
     "bg-popover/90 text-popover-foreground focus-visible:ring-2";
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(link.url);
+      toast.success("Link copied to clipboard", { id: `copy-${link.id}` });
+    } catch (error) {
+      console.error("Failed to copy link", error);
+      toast.error("Couldn't copy the link.");
+    }
+  };
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -57,8 +97,10 @@ export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Pr
       toast.success("Screenshot updated");
     } catch (error) {
       console.error("Failed to refresh link", error);
-      // Show a clean, user-friendly error message instead of the raw backend error
-      toast.error("Couldn't refresh screenshot. The site may be unavailable.");
+      // Only known messages are shown; anything else could be a raw database error.
+      toast.error(
+        typeof error === "string" && REFRESH_MESSAGES.has(error) ? error : "Couldn't refresh the link."
+      );
     } finally {
       setIsRefreshing(false);
     }
@@ -91,6 +133,9 @@ export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Pr
             className={cn(isRefreshing && "animate-spin motion-reduce:animate-none")}
             aria-hidden="true"
           />
+        </Button>
+        <Button variant="ghost" size="icon-sm" className={cn(action, "focus-visible:ring-ring")} aria-label={`Copy link for ${title}`} onClick={() => void handleCopy()}>
+          <Copy aria-hidden="true" />
         </Button>
         <LinkOrganise link={link} title={title} className={action} />
         <AlertDialog.Root>

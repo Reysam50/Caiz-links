@@ -112,6 +112,20 @@ pub async fn assign_tags_to_link(db: State<'_, DbInstances>, link_id: i64, tag_i
     }
     tx.commit().await.map_err(text)
 }
+/// Replaces the tags on every listed link, in one transaction.
+#[tauri::command]
+pub async fn batch_assign_tags_to_link(db: State<'_, DbInstances>, ids: Vec<i64>, tag_ids: Vec<i64>) -> Result<(), String> {
+    let mut tx = pool(&db).await?.begin().await.map_err(text)?;
+    for id in ids {
+        sqlx::query("DELETE FROM link_tags WHERE link_id = $1").bind(id).execute(&mut *tx).await.map_err(text)?;
+        for tag in &tag_ids {
+            // Selecting from `links` skips an id that no longer exists.
+            sqlx::query("INSERT OR IGNORE INTO link_tags (link_id, tag_id) SELECT id, $1 FROM links WHERE id = $2")
+                .bind(tag).bind(id).execute(&mut *tx).await.map_err(text)?;
+        }
+    }
+    tx.commit().await.map_err(text)
+}
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
 pub struct SmartCollection {
     pub id: i64,

@@ -91,6 +91,15 @@ export const deleteTag = (id: number) => invoke<void>("delete_tag", { id });
 export const getLinkTagsFromDb = (linkId: number) => invoke<Tag[]>("get_link_tags", { linkId });
 export const assignTagsToLink = (linkId: number, tagIds: number[]) => invoke<void>("assign_tags_to_link", { linkId, tagIds });
 export const moveLinkToCollection = (linkId: number, collectionId: number | null) => invoke<void>("move_link_to_collection", { linkId, collectionId });
+export const batchDelete = (ids: number[]) => invoke<void>("batch_delete", { ids });
+export const batchToggleFavorite = (ids: number[]) => invoke<void>("batch_toggle_favorite", { ids });
+export const batchTogglePinned = (ids: number[]) => invoke<void>("batch_toggle_pinned", { ids });
+export const batchToggleArchived = (ids: number[]) => invoke<void>("batch_toggle_archived", { ids });
+export const batchMoveToCollection = (ids: number[], collectionId: number | null) =>
+  invoke<void>("batch_move_to_collection", { ids, collectionId });
+/** Replaces the tags on every listed link. */
+export const batchAssignTagsToLink = (ids: number[], tagIds: number[]) =>
+  invoke<void>("batch_assign_tags_to_link", { ids, tagIds });
 /** All [linkId, tagId] pairs, ordered by tag name. */
 export const getAllLinkTagsFromDb = () => invoke<[number, number][]>("get_all_link_tags");
 

@@ -92,10 +92,16 @@ async fn run_engine(binary: &Path, dump: &str, url: &str) -> Result<Vec<u8>, Str
     ]);
     let output = tokio::time::timeout(PROCESS_TIMEOUT, command.output())
         .await
-        .map_err(|_| "The page took too long to load".to_string())?
+        .map_err(|_| "TIMEOUT: The page took too long to load".to_string())?
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        // The engine's own page timeout is marked like the process limit above.
+        return Err(if error.contains("timed out") {
+            format!("TIMEOUT: {error}")
+        } else {
+            error
+        });
     }
     Ok(output.stdout)
 }

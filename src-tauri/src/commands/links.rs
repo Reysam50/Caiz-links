@@ -200,6 +200,23 @@ pub async fn delete_link(
     Ok(())
 }
 
+/// Turns an engine error into something a person can act on.
+fn friendly_fetch_error(error: &str, url: &str) -> String {
+    // The engine quotes the address, whose own text must not decide the category.
+    let detail = error.replace(url, "").to_lowercase();
+    let has = |needles: &[&str]| needles.iter().any(|needle| detail.contains(needle));
+    let message = if error.starts_with("TIMEOUT:") || has(&["timed out", "readiness"]) {
+        "The page took too long to load. Try again later."
+    } else if has(&["403", "429", "blocked"]) {
+        "The site is blocking automated access."
+    } else if has(&["dns", "resolve", "connection"]) {
+        "Couldn't reach that site. Check the URL."
+    } else {
+        "Couldn't refresh the link."
+    };
+    message.into()
+}
+
 #[tauri::command]
 pub async fn refresh_link_metadata(
     app: AppHandle,
@@ -229,7 +246,8 @@ pub async fn refresh_link_metadata(
     let (title, description, image_path) =
         metadata::fetch_metadata(&target, &data_dir.to_string_lossy())
             .await
-            .inspect_err(|error| eprintln!("refresh failed: {error}"))?;
+            .inspect_err(|error| eprintln!("refresh failed: {error}"))
+            .map_err(|error| friendly_fetch_error(&error, &target))?;
 
     let updated: Result<Option<Link>, sqlx::Error> = sqlx::query_as(
         "UPDATE links
@@ -475,4 +493,108 @@ pub async fn move_link_to_collection(
         .await
         .map(|_| ())
         .map_err(text)
+}
+
+/// The ids as a JSON array, read back in SQL with `json_each`. The statements stay
+/// fixed text and there is no limit on how many links can be selected.
+pub(crate) fn id_list(ids: &[i64]) -> Result<String, String> {
+    serde_json::to_string(ids).map_err(|error| error.to_string())
+}
+
+/// Runs one statement over the selected links, all or nothing.
+async fn update_many(
+    db: State<'_, DbInstances>,
+    sql: &'static str,
+    ids: &[i64],
+) -> Result<(), String> {
+    let list = id_list(ids)?;
+    let mut tx = pool(&db).await?.begin().await.map_err(text)?;
+    sqlx::query(sql)
+        .bind(list)
+        .execute(&mut *tx)
+        .await
+        .map_err(text)?;
+    tx.commit().await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn batch_delete(
+    app: AppHandle,
+    db: State<'_, DbInstances>,
+    ids: Vec<i64>,
+) -> Result<(), String> {
+    let list = id_list(&ids)?;
+    let pool = pool(&db).await?;
+    let mut tx = pool.begin().await.map_err(text)?;
+    sqlx::query("DELETE FROM reminders WHERE link_id IN (SELECT value FROM json_each($1))")
+        .bind(&list)
+        .execute(&mut *tx)
+        .await
+        .map_err(text)?;
+    sqlx::query("DELETE FROM link_tags WHERE link_id IN (SELECT value FROM json_each($1))")
+        .bind(&list)
+        .execute(&mut *tx)
+        .await
+        .map_err(text)?;
+    let files: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+        "DELETE FROM links WHERE id IN (SELECT value FROM json_each($1))
+         RETURNING image_path, custom_image",
+    )
+    .bind(&list)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(text)?;
+    tx.commit().await.map_err(text)?;
+
+    // Files go only after the rows are gone for good.
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .inspect_err(|error| eprintln!("no app data directory: {error}"))
+        .ok();
+    for (image_path, custom_image) in files {
+        uploads::remove_if_unused(&app, &pool, custom_image.as_deref()).await;
+        if let (Some(dir), Some(relative)) = (&data_dir, image_path) {
+            remove_screenshot(dir, &relative);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn batch_toggle_favorite(
+    db: State<'_, DbInstances>,
+    ids: Vec<i64>,
+) -> Result<(), String> {
+    update_many(db, "UPDATE links SET is_favorite = NOT is_favorite WHERE id IN (SELECT value FROM json_each($1))", &ids).await
+}
+
+#[tauri::command]
+pub async fn batch_toggle_pinned(db: State<'_, DbInstances>, ids: Vec<i64>) -> Result<(), String> {
+    update_many(db, "UPDATE links SET is_pinned = NOT is_pinned WHERE id IN (SELECT value FROM json_each($1))", &ids).await
+}
+
+#[tauri::command]
+pub async fn batch_toggle_archived(
+    db: State<'_, DbInstances>,
+    ids: Vec<i64>,
+) -> Result<(), String> {
+    update_many(db, "UPDATE links SET is_archived = NOT is_archived WHERE id IN (SELECT value FROM json_each($1))", &ids).await
+}
+
+#[tauri::command]
+pub async fn batch_move_to_collection(
+    db: State<'_, DbInstances>,
+    ids: Vec<i64>,
+    collection_id: Option<i64>,
+) -> Result<(), String> {
+    let list = id_list(&ids)?;
+    let mut tx = pool(&db).await?.begin().await.map_err(text)?;
+    sqlx::query("UPDATE links SET collection_id = $1 WHERE id IN (SELECT value FROM json_each($2))")
+        .bind(collection_id)
+        .bind(list)
+        .execute(&mut *tx)
+        .await
+        .map_err(text)?;
+    tx.commit().await.map_err(text)
 }
