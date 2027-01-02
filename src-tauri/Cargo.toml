@@ -1,6 +1,6 @@
 [package]
 name = "caiz-links"
-version = "1.0.3"
+version = "1.0.4"
 description = "Link management software"
 authors = ["Reysam50"]
 edition = "2024"
