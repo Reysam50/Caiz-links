@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { createSmartCollection, deleteSmartCollection, updateSmartCollection, type SmartCollection } from "@/lib/db";
 import { FIELDS, OPS, parseRule, type Rule } from "@/lib/smart";
 import { useOrgStore } from "@/stores/orgStore";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const DEFAULT_RULE: Rule = { field: "status", op: "eq", value: "broken" };
 
@@ -141,8 +142,22 @@ export function SmartCollections() {
                 <h2 className="truncate font-medium">{s.name}</h2>
                 <p className="truncate text-muted-foreground">{summary(s.rules)}</p>
               </div>
-              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} className="focus-visible:ring-2" onClick={() => setEditing(s)}><Pencil aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => setDoomed(s)}><Trash2 aria-hidden="true" /></Button>
+              <Tooltip delayDuration={300}>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} className="focus-visible:ring-2" onClick={() => setEditing(s)}><Pencil aria-hidden="true" /></Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Edit smart collection</p>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip delayDuration={300}>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`} className="focus-visible:ring-2" onClick={() => setDoomed(s)}><Trash2 aria-hidden="true" /></Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Delete smart collection</p>
+                </TooltipContent>
+              </Tooltip>
             </li>
           ))}
         </ul>

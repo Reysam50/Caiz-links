@@ -10,6 +10,7 @@ import { deleteWithUndo } from "@/lib/pending-delete";
 import { useOrgStore } from "@/stores/orgStore";
 import { checkLinkHealth, refreshLinkInDb, type Link } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export interface LinkItemProps {
   link: Link;
@@ -116,43 +117,78 @@ export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Pr
         className
       )}
     >
-        <Button variant="ghost" size="icon-sm" className={action} aria-label={`Edit ${title}`} onClick={() => setIsEditing(true)}>
-          <Pencil aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" size="icon-sm" className={action} aria-label={`Check health of ${title}`} aria-busy={isChecking} disabled={isChecking} onClick={() => void handleCheck()}>
-          <Activity aria-hidden="true" className={cn(isChecking && "animate-pulse motion-reduce:animate-none")} />
-        </Button>
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className={action} aria-label={`Edit ${title}`} onClick={() => setIsEditing(true)}>
+              <Pencil aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Edit link</p>
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className={action} aria-label={`Check health of ${title}`} aria-busy={isChecking} disabled={isChecking} onClick={() => void handleCheck()}>
+              <Activity aria-hidden="true" className={cn(isChecking && "animate-pulse motion-reduce:animate-none")} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Check link health</p>
+          </TooltipContent>
+        </Tooltip>
         {isEditing && <LinkEditDialog link={link} open onOpenChange={setIsEditing} onSaved={() => { toast.success("Link updated"); reload(); }} />}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void handleRefresh()}
-          disabled={isRefreshing}
-          aria-busy={isRefreshing}
-          aria-label={`Refresh screenshot for ${title}`}
-          className={action}
-        >
-          <RefreshCw
-            className={cn(isRefreshing && "animate-spin motion-reduce:animate-none")}
-            aria-hidden="true"
-          />
-        </Button>
-        <Button variant="ghost" size="icon-sm" className={cn(action, "focus-visible:ring-ring")} aria-label={`Copy link for ${title}`} onClick={() => void handleCopy()}>
-          <Copy aria-hidden="true" />
-        </Button>
-        <LinkOrganise link={link} title={title} className={action} />
-        <AlertDialog.Root>
-          <AlertDialog.Trigger asChild>
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon-sm"
+              onClick={() => void handleRefresh()}
               disabled={isRefreshing}
-              aria-label={`Delete ${title}`}
-              className={cn(action, "hover:text-destructive")}
+              aria-busy={isRefreshing}
+              aria-label={`Refresh screenshot for ${title}`}
+              className={action}
             >
-              <Trash2 aria-hidden="true" />
+              <RefreshCw
+                className={cn(isRefreshing && "animate-spin motion-reduce:animate-none")}
+                aria-hidden="true"
+              />
             </Button>
-          </AlertDialog.Trigger>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Refresh screenshot</p>
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip delayDuration={300}>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className={cn(action, "focus-visible:ring-ring")} aria-label={`Copy link for ${title}`} onClick={() => void handleCopy()}>
+              <Copy aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Copy link</p>
+          </TooltipContent>
+        </Tooltip>
+        <LinkOrganise link={link} title={title} className={action} />
+        <AlertDialog.Root>
+          <Tooltip delayDuration={300}>
+            <AlertDialog.Trigger asChild>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={isRefreshing}
+                  aria-label={`Delete ${title}`}
+                  className={cn(action, "hover:text-destructive")}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+            </AlertDialog.Trigger>
+            <TooltipContent>
+              <p>Delete link</p>
+            </TooltipContent>
+          </Tooltip>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-50 bg-background/70 backdrop-blur-xs" />
           <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-5 text-popover-foreground shadow-2xl sm:max-w-sm">

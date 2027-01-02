@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shell/EmptyState";
 import { Button } from "@/components/ui/button";
 import type { Link, Stats } from "@/lib/db";
 import { linksForView } from "@/lib/views";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export interface CardActions {
   onDelete: () => void;
@@ -92,9 +93,16 @@ export function Dashboard({ links, stats, actions }: DashboardProps) {
           Dashboard
         </h1>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon-sm" className="focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Current view: ${viewMode}. Click to change.`} onClick={cycleView}>
-            {viewMode === "grid" ? <LayoutGrid aria-hidden="true" /> : viewMode === "list" ? <List aria-hidden="true" /> : <Rows3 aria-hidden="true" />}
-          </Button>
+          <Tooltip delayDuration={300}>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" className="focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Current view: ${viewMode}. Click to change.`} onClick={cycleView}>
+                {viewMode === "grid" ? <LayoutGrid aria-hidden="true" /> : viewMode === "list" ? <List aria-hidden="true" /> : <Rows3 aria-hidden="true" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Change view</p>
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { deleteCollection, deleteTag, type Collection, type Link, type Tag } from "@/lib/db";
 import { useOrgStore } from "@/stores/orgStore";
 import { useUiStore } from "@/stores/uiStore";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function CollectionSection({ links }: { links: Link[] }) {
   const { collections, refresh } = useOrgStore();
@@ -74,8 +75,22 @@ export function TagSection({ links }: { links: Link[] }) {
         {tags.map((t) => (
           <li key={t.id} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
             <button type="button" aria-label={`Show links tagged ${t.name}`} onClick={() => openTag(t.id)} className="flex items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Dot color={t.color} />{t.name} {count(t.id)}</button>
-            <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setForm({ initial: t })} className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Pencil className="size-3" aria-hidden="true" /></button>
-            <button type="button" aria-label={`Delete ${t.name}`} onClick={() => setDoomed(t)} className="rounded-sm hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setForm({ initial: t })} className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Pencil className="size-3" aria-hidden="true" /></button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Edit tag</p>
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label={`Delete ${t.name}`} onClick={() => setDoomed(t)} className="rounded-sm hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Delete tag</p>
+              </TooltipContent>
+            </Tooltip>
           </li>
         ))}
       </ul>

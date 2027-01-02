@@ -14,6 +14,7 @@ import { quickAddShortcutLabel } from "@/lib/platform";
 import { RECENT_LIMIT } from "@/lib/views";
 import { useOrgStore } from "@/stores/orgStore";
 import { useUiStore, type ActiveView } from "@/stores/uiStore";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface AppSidebarProps {
   stats: Stats;
@@ -83,14 +84,21 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             onChange={(event) => setSearchQuery(event.target.value)}
           />
           {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-              aria-label="Clear search"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  aria-label="Clear search"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Clear search</p>
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
         <div className="flex gap-1">
@@ -195,7 +203,14 @@ export function AppSidebar({ stats, links, isDark, onToggleTheme, onNewLink }: A
             <BookOpen aria-hidden="true" />
             <span>Guide</span>
           </SidebarMenuButton>
-          <SidebarTrigger aria-label="Collapse sidebar" />
+          <Tooltip delayDuration={300}>
+            <TooltipTrigger asChild>
+              <SidebarTrigger aria-label="Collapse sidebar" />
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Collapse sidebar</p>
+            </TooltipContent>
+          </Tooltip>
         </div>
       </SidebarFooter>
     </Sidebar>

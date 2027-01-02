@@ -1,0 +1,1 @@
+curl -fsSL https://raw.githubusercontent.com/Reysam50/Caiz-links/main/install.sh | bash

@@ -3,6 +3,7 @@ import { Select, Toggle } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { useOrgStore } from "@/stores/orgStore";
 import { useUiStore, type FilterStatus, type SortBy, type SortDir, type ViewMode } from "@/stores/uiStore";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface Option { value: string; label: string }
 
@@ -64,9 +65,16 @@ export function FilterBar() {
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div role="group" aria-label="View mode" className="flex gap-1">
         {MODES.map(({ mode, label, icon: Icon }) => (
-          <Toggle.Root key={mode} asChild pressed={ui.viewMode === mode} onPressedChange={() => ui.setViewMode(mode)}>
-            <Button variant={ui.viewMode === mode ? "secondary" : "ghost"} size="icon-sm" aria-label={label} className="focus-visible:ring-2"><Icon aria-hidden="true" /></Button>
-          </Toggle.Root>
+          <Tooltip key={mode} delayDuration={300}>
+            <Toggle.Root asChild pressed={ui.viewMode === mode} onPressedChange={() => ui.setViewMode(mode)}>
+              <TooltipTrigger asChild>
+                <Button variant={ui.viewMode === mode ? "secondary" : "ghost"} size="icon-sm" aria-label={label} className="focus-visible:ring-2"><Icon aria-hidden="true" /></Button>
+              </TooltipTrigger>
+            </Toggle.Root>
+            <TooltipContent>
+              <p>{label}</p>
+            </TooltipContent>
+          </Tooltip>
         ))}
       </div>
       <div className="flex flex-wrap gap-1">
@@ -81,9 +89,16 @@ export function FilterBar() {
             onChange={(value) => ui.setFilterCollectionId(value === "all" ? null : Number(value))} />
         )}
         {toggles.map(({ label, icon: Icon, on, set }) => (
-          <Toggle.Root key={label} asChild pressed={on} onPressedChange={set}>
-            <Button variant={on ? "secondary" : "ghost"} size="icon-sm" aria-label={label} className="focus-visible:ring-2"><Icon aria-hidden="true" /></Button>
-          </Toggle.Root>
+          <Tooltip key={label} delayDuration={300}>
+            <Toggle.Root asChild pressed={on} onPressedChange={set}>
+              <TooltipTrigger asChild>
+                <Button variant={on ? "secondary" : "ghost"} size="icon-sm" aria-label={label} className="focus-visible:ring-2"><Icon aria-hidden="true" /></Button>
+              </TooltipTrigger>
+            </Toggle.Root>
+            <TooltipContent>
+              <p>{label}</p>
+            </TooltipContent>
+          </Tooltip>
         ))}
       </div>
     </div>
