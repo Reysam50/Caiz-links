@@ -34,6 +34,7 @@ const REFRESH_MESSAGES = new Set([
 export function SelectCheckbox({ id, title, className }: { id: number; title: string; className?: string }) {
   const checked = useOrgStore((s) => s.selectedIds.has(id));
   const toggleSelection = useOrgStore((s) => s.toggleSelection);
+  const isSelecting = useOrgStore((s) => s.selectedIds.size > 0);
   return (
     <Checkbox.Root
       checked={checked}
@@ -41,7 +42,9 @@ export function SelectCheckbox({ id, title, className }: { id: number; title: st
       aria-label={`Select ${title}`}
       className={cn(
         "flex size-4 shrink-0 items-center justify-center rounded border border-muted-foreground bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
-        className
+        className,
+        // Hidden until selecting, but still reachable with the keyboard.
+        !isSelecting && "pointer-events-none opacity-0 focus-visible:opacity-100"
       )}
     >
       <Checkbox.Indicator>
@@ -156,7 +159,7 @@ export function LinkActions({ link, onRefreshed, ensureFeatures, className }: Pr
             <div className="min-w-0 space-y-1">
               <AlertDialog.Title className="text-base font-medium">Delete this link?</AlertDialog.Title>
               <AlertDialog.Description className="break-words text-sm text-muted-foreground">
-                "{title}" and its screenshot will be removed. You'll have a few seconds to undo.
+                "{title}" and its screenshot will be removed.
               </AlertDialog.Description>
             </div>
             <div className="flex justify-end gap-2">

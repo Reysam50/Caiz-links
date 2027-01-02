@@ -88,9 +88,20 @@ function BulkToolbar({ selected }: { selected: Link[] }) {
   const [target, setTarget] = useState("");
   const [isBusy, setIsBusy] = useState(false);
 
+  const isSelecting = useOrgStore((s) => s.selectedIds.size > 0);
   const ids = selected.map((link) => link.id);
   const count = ids.length;
   const allArchived = count > 0 && selected.every((link) => link.is_archived);
+
+  // Escape leaves selection mode. An open dialog takes the key first.
+  useEffect(() => {
+    if (!isSelecting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) clearSelection();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSelecting, clearSelection]);
 
   const run = async (action: () => Promise<boolean>, done: string, failed: string) => {
     setDialog(null);
@@ -114,7 +125,7 @@ function BulkToolbar({ selected }: { selected: Link[] }) {
   return (
     <>
       <AnimatePresence>
-        {count > 0 && (
+        {isSelecting && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -124,11 +135,11 @@ function BulkToolbar({ selected }: { selected: Link[] }) {
           >
             <div role="toolbar" aria-label="Bulk actions" className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-card p-2 text-foreground shadow-lg">
               <span role="status" className="px-2 text-sm font-medium">{count} selected</span>
-              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy} onClick={openTags} aria-label={`Tag ${plural(count)}`}>
+              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy || count === 0} onClick={openTags} aria-label={`Tag ${plural(count)}`}>
                 <Tags aria-hidden="true" />
                 Tag
               </Button>
-              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy} onClick={() => { setTarget(""); setDialog("move"); }} aria-label={`Move to Collection: ${plural(count)}`}>
+              <Button variant="ghost" size="sm" className={focusRing} disabled={isBusy || count === 0} onClick={() => { setTarget(""); setDialog("move"); }} aria-label={`Move to Collection: ${plural(count)}`}>
                 <FolderInput aria-hidden="true" />
                 Move to Collection
               </Button>
@@ -136,7 +147,7 @@ function BulkToolbar({ selected }: { selected: Link[] }) {
                 variant="ghost"
                 size="sm"
                 className={focusRing}
-                disabled={isBusy}
+                disabled={isBusy || count === 0}
                 aria-label={`${allArchived ? "Restore" : "Archive"} ${plural(count)}`}
                 onClick={() => void run(
                   () => batchSetArchived(ids, !allArchived),
@@ -147,7 +158,7 @@ function BulkToolbar({ selected }: { selected: Link[] }) {
                 {allArchived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
                 {allArchived ? "Restore" : "Archive"}
               </Button>
-              <Button variant="destructive" size="sm" className={focusRing} disabled={isBusy} onClick={() => setDialog("delete")} aria-label={`Delete ${plural(count)}`}>
+              <Button variant="destructive" size="sm" className={focusRing} disabled={isBusy || count === 0} onClick={() => setDialog("delete")} aria-label={`Delete ${plural(count)}`}>
                 <Trash2 aria-hidden="true" />
                 Delete
               </Button>

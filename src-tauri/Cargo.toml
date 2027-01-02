@@ -1,8 +1,8 @@
 [package]
 name = "caiz-links"
-version = "1.0.2"
+version = "1.0.3"
 description = "Link management software"
-authors = ["Reysam"]
+authors = ["Reysam50"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

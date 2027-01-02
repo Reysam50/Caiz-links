@@ -9,6 +9,7 @@ import { useOrgStore } from "@/stores/orgStore";
 import type { Link } from "@/lib/db";
 import { LinkHealthBadge } from "@/components/link/LinkHealthBadge";
 import { LinkToggles } from "@/components/link/LinkToggles";
+import { useLongPress } from "@/hooks/use-long-press";
 import { displayDescription, displayTitle, useDisplayImage } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
   const collection = useOrgStore((s) => s.collections.find((c) => c.id === link.collection_id));
   const title = displayTitle(link);
   const isSelected = useOrgStore((s) => s.selectedIds.has(link.id));
+  const { isSelecting, handlers } = useLongPress(link.id);
   const reminders = useOrgStore((s) => s.reminders[link.id]);
   const reminderLabel = reminders?.length
     ? `${reminders.length} upcoming ${reminders.length === 1 ? "reminder" : "reminders"}. Next: ${new Date(reminders[0]).toLocaleString()}`
@@ -64,12 +66,13 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
 
   return (
     <motion.li
+      {...handlers}
       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       whileTap={reduceMotion ? undefined : { scale: 0.97 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
       className={cn(
-        "group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors hover:border-ring",
+        "group relative flex select-none min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground transition-colors hover:border-ring",
         click && "border-primary",
         isSelected && "border-primary bg-primary/10",
         className
@@ -128,12 +131,13 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
             </span>
           )}
         </span>
-        <LinkToggles link={link} />
+        <span className={cn("contents", isSelecting && "invisible")}><LinkToggles link={link} /></span>
         {link.status !== "unchecked" && <LinkHealthBadge status={link.status} lastCheckedAt={link.last_checked_at} />}
       </div>
 
       <button
         type="button"
+        data-open-link
         onClick={handleClick}
         aria-label={`Open ${title}`}
         title={link.url}
@@ -172,7 +176,7 @@ export function LinkCard({ link, onDelete, onOpen, onRefreshed, ensureFeatures, 
 
       <LinkActions
         {...{ link, onDelete, onRefreshed, ensureFeatures }}
-        className="absolute right-2 top-2 z-20 opacity-0 transition-opacity motion-reduce:transition-none"
+        className={cn("absolute right-2 top-2 z-20 opacity-0 transition-opacity motion-reduce:transition-none", isSelecting && "invisible")}
       />
     </motion.li>
   );
